@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>Catalonia EdTech Sector Explorer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Open-source Leaflet, MarkerCluster & Chart.js (zero API keys) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --brand: #0072B2;
+      --brand-soft: #eff6ff;
+      --brand-border: #bfdbfe;
+      --accent: #D55E00;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+    a { color: var(--brand); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button, select, input { font-family: inherit; }
+
+    /* Header */
+    .site-header { background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+    .container { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
+    .header-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 0; }
+    .title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .title-row h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .pill-badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--brand-soft); color: var(--brand); border: 1px solid var(--brand-border); }
+    .subtitle { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .control-label { font-size: 12px; font-weight: 600; color: #334155; }
+    select.select-input { background: #f8fafc; border: 1px solid #cbd5e1; color: var(--ink); font-size: 12px; font-weight: 500; border-radius: 8px; padding: 7px 10px; max-width: 280px; cursor: pointer; }
+    select.select-input:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
+
+    /* Segmented toggle */
+    .seg-toggle { display: inline-flex; background: #f1f5f9; border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 2px; }
+    .seg-toggle button { border: 0; background: transparent; color: #475569; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 6px; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .seg-toggle button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(15,23,42,0.08); }
+    .seg-toggle button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Main spacing */
+    main { padding: 18px 0 36px; display: flex; flex-direction: column; gap: 16px; }
+    body.embed-mode .site-header { position: static; box-shadow: none; }
+    body.embed-mode .brand-title-block, body.embed-mode .site-footer { display: none; }
+    body.embed-mode main { padding: 12px 0 18px; }
+
+    /* Quick filter strip */
+    .quick-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+    .chip-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .chip-btn { border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; transition: all .15s; }
+    .chip-btn:hover { background: #e2e8f0; }
+    .chip-btn.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .toggle-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: #334155; cursor: pointer; user-select: none; }
+    .toggle-check input { accent-color: var(--brand); width: 14px; height: 14px; cursor: pointer; }
+
+    /* Active filters bar */
+    .active-bar { display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 8px 14px; font-size: 12px; }
+    .active-bar.visible { display: flex; }
+    .active-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #fdba74; color: #9a3412; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+    .active-chip button { border: 0; background: none; color: #9a3412; font-weight: 700; cursor: pointer; padding: 0 2px; font-size: 14px; line-height: 1; }
+    .clear-btn { border: 0; background: none; color: #c2410c; font-weight: 700; font-size: 12px; cursor: pointer; text-decoration: underline; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .kpi-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .kpi-val { font-size: 24px; font-weight: 700; color: var(--ink); margin-top: 4px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    /* Cards */
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .card-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .card-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+    /* Map */
+    #map { height: 500px; width: 100%; border-radius: 10px; border: 1px solid var(--line); background: #f1f5f9; z-index: 1; }
+    .leaflet-tile-pane { filter: saturate(0.75) brightness(1.03); }
+    .leaflet-interactive { outline: none !important; }
+    .legend-bar { margin-top: 10px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: #334155; }
+    .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+    .dot { width: 11px; height: 11px; border-radius: 999px; display: inline-block; border: 1px solid rgba(0,0,0,0.15); }
+    .swatch { width: 15px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid #cbd5e1; }
+
+    /* Comarca Intelligence Card */
+    .intel-card { display: none; margin-bottom: 12px; border: 1px solid var(--brand-border); border-radius: 10px; overflow: hidden; background: #fff; }
+    .intel-card.visible { display: block; }
+    .intel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: #f8fafc; border-bottom: 1px solid var(--line); }
+    .intel-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .intel-title h3 { margin: 0; font-size: 15px; font-weight: 700; }
+    .intel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px 14px; }
+    .intel-tile { background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+    .intel-tile h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .mini-bar-row { margin-bottom: 6px; }
+    .mini-bar-row:last-child { margin-bottom: 0; }
+    .mini-bar-lbl { display: flex; justify-content: space-between; font-size: 11px; gap: 6px; margin-bottom: 2px; }
+    .mini-bar-lbl span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #334155; font-weight: 500; }
+    .mini-bar-lbl span:last-child { font-weight: 700; color: var(--ink); flex-shrink: 0; }
+    .mini-bar-track { height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .mini-bar-fill { height: 100%; border-radius: 999px; background: var(--brand); }
+
+    /* Analytics Tabs */
+    .tab-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .tab-btns { display: inline-flex; background: #e2e8f0; border-radius: 10px; padding: 4px; gap: 4px; }
+    .tab-btn { border: 0; background: transparent; color: #475569; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 7px; cursor: pointer; transition: all .15s; }
+    .tab-btn.active { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(15,23,42,0.1); }
+    .charts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
+    .chart-box { position: relative; height: 320px; width: 100%; cursor: pointer; }
+    .hidden { display: none !important; }
+
+    /* Directory Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+    thead th { background: #f8fafc; color: #475569; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 14px; border-bottom: 1px solid var(--line); border-top: 1px solid var(--line); }
+    tbody tr { border-bottom: 1px solid #f1f5f9; cursor: pointer; transition: background .12s; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody td { padding: 10px 14px; vertical-align: middle; }
+    .search-input { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 12px; font-size: 13px; width: 280px; max-width: 100%; }
+    .search-input:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
+    .pager { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; font-size: 12px; color: var(--muted); }
+    .pager-btns { display: flex; gap: 6px; }
+    .btn-sm { background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 11px; font-size: 12px; font-weight: 600; color: var(--ink); cursor: pointer; }
+    .btn-sm:hover:not(:disabled) { background: #f1f5f9; }
+    .btn-sm:disabled { opacity: 0.45; cursor: not-allowed; }
+    .tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; background: #f1f5f9; color: #334155; }
+
+    /* Slide-over Drawer (Aesthetic Upgrade) */
+    .drawer-wrap { position: fixed; inset: 0; z-index: 60; visibility: hidden; pointer-events: none; transition: visibility .25s; }
+    .drawer-wrap.open { visibility: visible; pointer-events: auto; }
+    .drawer-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.45); backdrop-filter: blur(2px); opacity: 0; transition: opacity .25s; }
+    .drawer-wrap.open .drawer-bg { opacity: 1; }
+    .drawer-panel { position: fixed; top: 0; right: 0; bottom: 0; width: 100%; max-width: 490px; background: #fff; box-shadow: -10px 0 32px rgba(15,23,42,0.2); transform: translateX(100%); transition: transform .28s cubic-bezier(0.16,1,0.3,1); display: flex; flex-direction: column; }
+    .drawer-wrap.open .drawer-panel { transform: translateX(0); }
+    .drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; background: #f8fafc; }
+    .drawer-body { padding: 0 0 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    .drawer-hero { padding: 18px 20px; color: #fff; position: relative; }
+    .hero-top { display: flex; align-items: flex-start; gap: 12px; }
+    .hero-avatar { width: 42px; height: 42px; border-radius: 11px; background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; letter-spacing: 0.03em; flex-shrink: 0; backdrop-filter: blur(4px); }
+    .drawer-hero h3 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+    .drawer-hero .legal-sub { margin: 3px 0 10px; font-size: 11.5px; opacity: 0.88; }
+    .drawer-hero .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hero-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(255,255,255,0.2); color: #fff; border: 1px solid rgba(255,255,255,0.35); backdrop-filter: blur(4px); }
+    .drawer-content { padding: 0 18px; display: flex; flex-direction: column; gap: 12px; }
+    .drawer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-primary { background: var(--brand); color: #fff; border: 1px solid var(--brand); border-radius: 8px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .btn-primary:hover { opacity: 0.92; text-decoration: none; }
+    .btn-ghost { background: #fff; color: var(--ink); border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-ghost:hover { background: #f1f5f9; }
+    .drawer-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .d-kpi { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; text-align: left; }
+    .d-kpi b { display: block; font-size: 16px; color: var(--ink); font-weight: 700; letter-spacing: -0.01em; }
+    .d-kpi span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+    .d-kpi small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drawer-section { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    .drawer-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .drawer-section h4 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .drawer-legend-note { font-size: 10px; font-weight: 600; color: var(--accent); }
+    .drawer-chart-box { position: relative; height: 145px; width: 100%; }
+    .drawer-meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .meta-tile { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+    .meta-tile.full { grid-column: 1 / -1; }
+    .meta-tile span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+    .meta-tile strong { display: block; font-size: 12px; color: var(--ink); font-weight: 600; margin-top: 2px; line-height: 1.35; }
+
+    .site-footer { text-align: center; padding: 16px 20px 28px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: #fff; }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .intel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .kpi-grid, .intel-grid { grid-template-columns: 1fr; }
+      #map { height: 380px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-title-block">
+        <div class="title-row">
+          <h1>Catalonia EdTech Sector Explorer</h1>
+          <span class="pill-badge">__SUBTITLE_BADGE__</span>
+        </div>
+        <p class="subtitle">Cross-filtered geospatial map, aggregated sector economics, and searchable company directory (financials &amp; tax IDs excluded)</p>
+      </div>
+      <div class="header-controls">
+        <label class="control-label" for="segmentSelect">Segment:</label>
+        <select id="segmentSelect" class="select-input">
+          <option value="">All Segments</option>
+        </select>
+        <div class="seg-toggle" title="Turnover &amp; Jobs basis">
+          <button id="btnBasisAdj" class="active">Adjusted</button>
+          <button id="btnBasisTot">Total</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Quick Profile Chips & Data Quality -->
+    <div class="quick-bar">
+      <div class="chip-group">
+        <span class="control-label" style="margin-right:4px;">Profile:</span>
+        <button class="chip-btn" data-flag="st">Startups</button>
+        <button class="chip-btn" data-flag="ex">Exporters</button>
+        <button class="chip-btn" data-flag="fo">Foreign-owned</button>
+        <button class="chip-btn" data-flag="out">HQ outside Catalonia</button>
+        <button class="chip-btn" data-flag="p19_new">New since 2019</button>
+      </div>
+      <label class="toggle-check" title="Excludes 496 records with 'n.d.' latest year (backfilled with 60k EUR / 3 employees in source)">
+        <input type="checkbox" id="chkExcludeNd">
+        Exclude 'n.d.' imputed records
+      </label>
+    </div>
+
+    <!-- Active Filters Chips -->
+    <div id="activeFiltersBar" class="active-bar">
+      <div class="chip-group" id="activeChips"></div>
+      <button id="btnClearAll" class="clear-btn">Clear All Filters</button>
+    </div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Companies</div>
+        <div class="kpi-val" id="kpiCompanies">—</div>
+        <div class="kpi-sub" id="kpiCompaniesSub">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Turnover 2022 (Agg.)</div>
+        <div class="kpi-val" id="kpiTurnover">—</div>
+        <div class="kpi-sub" id="kpiTurnoverSub">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Jobs 2022 (Agg.)</div>
+        <div class="kpi-val" id="kpiJobs">—</div>
+        <div class="kpi-sub" id="kpiJobsSub">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">2017 → 2022 Growth*</div>
+        <div class="kpi-val" id="kpiGrowth">—</div>
+        <div class="kpi-sub" id="kpiGrowthSub">Founded ≤ 2017</div>
+      </div>
+    </section>
+
+    <!-- Geospatial Explorer -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Geospatial Explorer</h2>
+          <p>Click any Comarca or pin to inspect &amp; cross-filter charts. Clusters show majority company scale.</p>
+        </div>
+        <div class="header-controls">
+          <div class="seg-toggle">
+            <button id="btnPinMode" class="active">📍 Pin View</button>
+            <button id="btnChoroMode">🗺️ Comarques Map</button>
+          </div>
+          <div class="seg-toggle">
+            <button id="btnFocusView" class="active">🎯 BCN Metro</button>
+            <button id="btnCatView">🌐 All Catalonia</button>
+          </div>
+          <span style="font-size:12px;color:var(--muted);"><b id="mapMappedCount" style="color:var(--ink);">0</b> mapped</span>
+        </div>
+      </div>
+
+      <!-- Comarca Intelligence Card -->
+      <div id="intelCard" class="intel-card">
+        <div class="intel-head">
+          <div class="intel-title">
+            <h3 id="intelName">—</h3>
+            <span id="intelCountBadge" class="pill-badge">0 companies</span>
+            <span id="intelEconBadge" class="tag"></span>
+          </div>
+          <button id="btnClearComarca" class="btn-sm">Clear Comarca ×</button>
+        </div>
+        <div class="intel-grid">
+          <div class="intel-tile"><h4>Top Municipalities</h4><div id="intelMunis"></div></div>
+          <div class="intel-tile"><h4>Top Segments</h4><div id="intelSegs"></div></div>
+          <div class="intel-tile"><h4>Scale &amp; Startups</h4><div id="intelScale"></div></div>
+          <div class="intel-tile"><h4>International &amp; 2019 Panel</h4><div id="intelIntl"></div></div>
+        </div>
+      </div>
+
+      <div id="map"></div>
+
+      <div class="legend-bar">
+        <div id="pinLegend" class="legend-items">
+          <span style="font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.04em;">Company Scale:</span>
+          <span class="legend-item"><span class="dot" style="background:#0072B2;"></span> Micro (1–9)</span>
+          <span class="legend-item"><span class="dot" style="background:#E69F00;"></span> Small (10–49)</span>
+          <span class="legend-item"><span class="dot" style="background:#009E73;"></span> Medium (50–249)</span>
+          <span class="legend-item"><span class="dot" style="background:#CC79A7;"></span> Large (250+)</span>
+        </div>
+        <div id="choroLegend" class="legend-items hidden">
+          <span style="font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.04em;">Companies per Comarca:</span>
+          <span class="legend-item"><span class="swatch" style="background:#f1f5f9;"></span> 0</span>
+          <span class="legend-item"><span class="swatch" style="background:#ffffcc;"></span> 1–5</span>
+          <span class="legend-item"><span class="swatch" style="background:#c7e9b4;"></span> 6–15</span>
+          <span class="legend-item"><span class="swatch" style="background:#7fcdbb;"></span> 16–40</span>
+          <span class="legend-item"><span class="swatch" style="background:#1d91c0;"></span> 41–100</span>
+          <span class="legend-item"><span class="swatch" style="background:#0c2c84;"></span> 100+</span>
+        </div>
+        <span style="font-size:11px;color:var(--muted);">OSM Humanitarian + ICGC Comarques · open source · no API key</span>
+      </div>
+    </section>
+
+    <!-- Cross-Filtered Charts (2 focused tabs, 2 charts each) -->
+    <section class="card">
+      <div class="tab-bar">
+        <div class="tab-btns">
+          <button id="tabBtnTerritory" class="tab-btn active">Territory &amp; Scale</button>
+          <button id="tabBtnSegments" class="tab-btn">Segments &amp; 2017–2022 Growth</button>
+        </div>
+        <span style="font-size:11px;color:var(--muted);">Click any bar or slice to highlight &amp; cross-filter the rest of the dashboard</span>
+      </div>
+
+      <!-- Tab 1: Territory & Scale -->
+      <div id="tabTerritory" class="charts-grid">
+        <div>
+          <div class="card-head" style="margin-bottom:8px;">
+            <div>
+              <h2 id="territoryChartTitle">Top Comarques</h2>
+              <p>Click a bar to highlight &amp; filter map/charts</p>
+            </div>
+            <div class="seg-toggle">
+              <button id="btnTerrComarca" class="active">Comarques</button>
+              <button id="btnTerrOrigin">HQ Origin</button>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="territoryChart"></canvas></div>
+        </div>
+        <div>
+          <div class="card-head" style="margin-bottom:8px;">
+            <div>
+              <h2>Company Scale (Employee Band)</h2>
+              <p>Click a slice to highlight &amp; filter by size tier</p>
+            </div>
+            <span id="scaleFilteredTag" class="pill-badge hidden">Filtered</span>
+          </div>
+          <div class="chart-box"><canvas id="scaleChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Segments & Growth -->
+      <div id="tabSegments" class="charts-grid hidden">
+        <div>
+          <div class="card-head" style="margin-bottom:8px;">
+            <div>
+              <h2>Market Segments</h2>
+              <p>Click a segment to highlight &amp; filter map/directory</p>
+            </div>
+            <div class="seg-toggle">
+              <button id="btnSegCount" class="active">Companies</button>
+              <button id="btnSegRev">Turnover M€</button>
+              <button id="btnSegEmp">Jobs</button>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="segmentChart"></canvas></div>
+        </div>
+        <div>
+          <div class="card-head" style="margin-bottom:8px;">
+            <div>
+              <h2>2017 → 2022 Like-for-Like*</h2>
+              <p>Companies founded ≤ 2017 (aggregated by segment)</p>
+            </div>
+            <div class="seg-toggle">
+              <button id="btnGrowRev" class="active">Turnover M€</button>
+              <button id="btnGrowEmp">Jobs</button>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="growthChart"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Searchable Company Directory -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Company Directory</h2>
+          <p>Click any row to open peer benchmark card, KPIs &amp; map location (no revenue or tax IDs shown)</p>
+        </div>
+        <input type="text" id="searchInput" class="search-input" placeholder="Search name, municipality, comarca, CNAE...">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Municipality / Comarca</th>
+              <th>Scale &amp; Founded</th>
+              <th>Market Segment</th>
+            </tr>
+          </thead>
+          <tbody id="directoryBody"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <span id="pageInfo">Showing 0 to 0 of 0 companies</span>
+        <div class="pager-btns">
+          <button id="btnPrev" class="btn-sm">Previous</button>
+          <button id="btnNext" class="btn-sm">Next</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    * Like-for-like growth uses companies founded ≤ 2017 with positive 2017 &amp; 2022 metrics. Individual revenue, exact headcount, NIF/BVD, and postal codes are excluded; Turnover &amp; Jobs are aggregated with minimum group size ≥ __MIN_GROUP__.
+  </footer>
+
+  <!-- Slide-Over Profile Drawer -->
+  <div id="drawer" class="drawer-wrap" role="dialog" aria-modal="true">
+    <div id="drawerBg" class="drawer-bg"></div>
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <span style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);">Company Intelligence Card</span>
+        <button id="btnCloseDrawer" class="btn-sm" title="Close (Esc)">✕ Close</button>
+      </div>
+      <div id="drawerBody" class="drawer-body"></div>
+    </div>
+  </div>
+
+  <script>
+    const PAYLOAD = /*__DATA_JSON__*/;
+  </script>
+  <script>
+  (function () {
+    const { companies, aggregates, geo, meta } = PAYLOAD;
+    const MIN_GROUP = meta.min_group || 3;
+    const REF_YEAR = meta.ref_year || 2023;
+    const SCALES = ['Micro (1-9)', 'Small (10-49)', 'Medium (50-249)', 'Large (250+)'];
+    const SCALE_COLORS = {
+      'Micro (1-9)': '#0072B2',
+      'Small (10-49)': '#E69F00',
+      'Medium (50-249)': '#009E73',
+      'Large (250+)': '#CC79A7'
+    };
+    const SCALE_DIM_COLORS = {
+      'Micro (1-9)': 'rgba(203, 213, 225, 0.5)',
+      'Small (10-49)': 'rgba(203, 213, 225, 0.5)',
+      'Medium (50-249)': 'rgba(203, 213, 225, 0.5)',
+      'Large (250+)': 'rgba(203, 213, 225, 0.5)'
+    };
+    const FOCUS_CENTER = [41.41, 2.14];
+    const FOCUS_ZOOM = 11;
+    const HIGHLIGHT_COLOR = '#D55E00';
+    const MUTED_BAR = '#cbd5e1';
+
+    const state = {
+      basis: meta.default_basis || 'adjusted',
+      excludeNd: false,
+      segment: '',
+      comarca: '',
+      provincia: '',
+      scale: '',
+      origin: '',
+      flags: { st: false, ex: false, fo: false, out: false, p19_new: false },
+      search: '',
+      page: 1,
+      pageSize: 15,
+      mapMode: 'pin',
+      viewport: 'focus', // Default zoomed in on BCN Metro
+      activeTab: 'territory',
+      terrMode: 'comarca',
+      segMetric: 'count',
+      growMetric: 'rev'
+    };
+
+    // Embed mode (?embed=1)
+    if (new URLSearchParams(window.location.search).get('embed') === '1') {
+      document.body.classList.add('embed-mode');
+      const postH = () => {
+        window.parent.postMessage({ type: 'edtech-dashboard-height', height: document.documentElement.scrollHeight }, '*');
+      };
+      if (window.ResizeObserver) new ResizeObserver(postH).observe(document.body);
+      window.addEventListener('load', postH);
+    }
+
+    // Populate segment dropdown
+    const segSelect = document.getElementById('segmentSelect');
+    const segEntries = Object.entries(meta.segment_labels).sort((a, b) => a[1].localeCompare(b[1]));
+    for (const [full, shortLbl] of segEntries) {
+      const opt = document.createElement('option');
+      opt.value = full;
+      opt.textContent = shortLbl;
+      segSelect.appendChild(opt);
+    }
+
+    // Helpers
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
+    const fmtM = (kEur) => {
+      const m = kEur / 1000;
+      return m >= 100 ? `${Math.round(m).toLocaleString('en-US')} M€` : `${m.toFixed(1)} M€`;
+    };
+    const deferRender = (fn) => setTimeout(fn, 0);
+
+    // Filter dataset; optionally ignore one dimension so that chart keeps all bars/slices and highlights active choice
+    function getFiltered(ignoreDim = null) {
+      const q = state.search.trim().toLowerCase();
+      return companies.filter(d => {
+        if (state.excludeNd && d.nd) return false;
+        if (ignoreDim !== 'segment' && state.segment && d.s !== state.segment) return false;
+        if (ignoreDim !== 'comarca' && state.comarca && d.c !== state.comarca) return false;
+        if (ignoreDim !== 'provincia' && state.provincia && d.p !== state.provincia) return false;
+        if (ignoreDim !== 'scale' && state.scale && d.sz !== state.scale) return false;
+        if (ignoreDim !== 'origin' && state.origin && d.reg !== state.origin) return false;
+        if (state.flags.st && !d.st) return false;
+        if (state.flags.ex && !d.ex) return false;
+        if (state.flags.fo && !d.fo) return false;
+        if (state.flags.out && !d.out) return false;
+        if (state.flags.p19_new && d.p19 !== 0) return false;
+        if (q) {
+          const hay = `${d.n} ${d.l} ${d.m} ${d.c} ${d.p} ${d.cn} ${d.sc}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function getCurrentAggregate() {
+      const ndKey = state.excludeNd ? 'no_nd' : 'all';
+      const cube = aggregates[state.basis][ndKey];
+      const noFlagsOrSearch = !state.origin && !state.search && !Object.values(state.flags).some(Boolean);
+      if (!noFlagsOrSearch) return null;
+      const activeDims = [state.segment ? 'segment' : '', state.comarca ? 'comarca' : '', state.provincia ? 'provincia' : '', state.scale ? 'scale' : ''].filter(Boolean);
+      if (activeDims.length === 0) return cube.overall;
+      if (activeDims.length === 1) {
+        const dim = activeDims[0];
+        return cube[dim][state[dim]] || { suppressed: true };
+      }
+      return null;
+    }
+
+    // ── Leaflet Map Setup (100% open-source OSM HOT + embedded ICGC GeoJSON) ─
+    const map = L.map('map', { zoomControl: true, preferCanvas: true }).setView(FOCUS_CENTER, FOCUS_ZOOM);
+
+    // Embedded Catalonia Comarques vector backdrop (renders cleanly even offline)
+    const backdropLayer = L.geoJSON(geo.comarques, {
+      style: { color: '#94a3b8', weight: 1, fillColor: '#f1f5f9', fillOpacity: 0.45 },
+      interactive: false
+    }).addTo(map);
+    const catBounds = backdropLayer.getBounds();
+
+    // Open-source OSM Humanitarian tiles (no API key, no Referer block)
+    L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+      subdomains: 'abc',
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, HOT'
+    }).addTo(map);
+
+    let clusterGroup = L.markerClusterGroup({
+      maxClusterRadius: 42,
+      spiderfyOnMaxZoom: true,
+      showCoverageOnHover: false,
+      iconCreateFunction: function (cluster) {
+        const markers = cluster.getAllChildMarkers();
+        const counts = {};
+        let topScale = 'Micro (1-9)', topN = -1;
+        for (const m of markers) {
+          const sz = m.options.companyScale || 'Micro (1-9)';
+          counts[sz] = (counts[sz] || 0) + 1;
+          if (counts[sz] > topN) { topN = counts[sz]; topScale = sz; }
+        }
+        const color = SCALE_COLORS[topScale] || '#0072B2';
+        const cnt = cluster.getChildCount();
+        const dim = cnt >= 100 ? 40 : cnt >= 10 ? 34 : 28;
+        return L.divIcon({
+          html: `<div style="background:${color};width:${dim}px;height:${dim}px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;color:#fff;font-weight:700;font-size:12px;box-shadow:0 3px 6px rgba(0,0,0,0.22);">${cnt}</div>`,
+          className: '',
+          iconSize: [dim, dim]
+        });
+      }
+    });
+
+    let choroLayer = null;
+
+    function getChoroColor(n) {
+      if (!n) return '#f1f5f9';
+      if (n <= 5) return '#ffffcc';
+      if (n <= 15) return '#c7e9b4';
+      if (n <= 40) return '#7fcdbb';
+      if (n <= 100) return '#1d91c0';
+      return '#0c2c84';
+    }
+
+    function updateMap(filtered) {
+      let mapped = 0;
+      const comCounts = {};
+      for (const d of filtered) {
+        if (d.c) comCounts[d.c] = (comCounts[d.c] || 0) + 1;
+        if (d.lat != null && d.lon != null) mapped++;
+      }
+      document.getElementById('mapMappedCount').textContent = fmtInt(mapped);
+
+      if (choroLayer) { map.removeLayer(choroLayer); choroLayer = null; }
+      if (map.hasLayer(clusterGroup)) map.removeLayer(clusterGroup);
+
+      if (state.mapMode === 'pin') {
+        document.getElementById('pinLegend').classList.remove('hidden');
+        document.getElementById('choroLegend').classList.add('hidden');
+        clusterGroup.clearLayers();
+        const markers = [];
+        for (const d of filtered) {
+          if (d.lat == null || d.lon == null) continue;
+          const color = SCALE_COLORS[d.sz] || '#0072B2';
+          const marker = L.circleMarker([d.lat, d.lon], {
+            radius: 6,
+            fillColor: color,
+            color: '#ffffff',
+            weight: 1.5,
+            fillOpacity: 0.92,
+            companyScale: d.sz
+          });
+          const webLink = d.w ? `<a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;">Website ↗</a> &bull; ` : '';
+          marker.bindPopup(`
+            <div style="min-width:190px;">
+              <div style="font-weight:700;font-size:13px;color:#0f172a;">${esc(d.n)}</div>
+              <div style="font-size:11px;color:#64748b;margin:2px 0 6px;">${esc(d.m)}, ${esc(d.c)}</div>
+              <div style="font-size:11px;margin-bottom:6px;">
+                <span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#f1f5f9;font-weight:600;">${esc(d.sz)}</span>
+                ${d.st ? '<span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#eff6ff;color:#0072B2;font-weight:600;margin-left:4px;">Startup</span>' : ''}
+              </div>
+              <div style="font-size:11px;color:#334155;margin-bottom:8px;">${esc(d.sc)}</div>
+              <div>${webLink}<button onclick="window.__openDrawer(${d.id})" style="border:0;background:none;color:#0072B2;font-weight:700;font-size:11px;cursor:pointer;padding:0;">View Profile →</button></div>
+            </div>
+          `);
+          markers.push(marker);
+        }
+        clusterGroup.addLayers(markers);
+        map.addLayer(clusterGroup);
+      } else {
+        document.getElementById('pinLegend').classList.add('hidden');
+        document.getElementById('choroLegend').classList.remove('hidden');
+        const cubeCom = aggregates[state.basis][state.excludeNd ? 'no_nd' : 'all'].comarca;
+        choroLayer = L.geoJSON(geo.comarques, {
+          style: function (feat) {
+            const name = feat.properties.name;
+            const n = comCounts[name] || 0;
+            const selected = state.comarca === name;
+            return {
+              fillColor: getChoroColor(n),
+              weight: selected ? 3 : 1,
+              color: selected ? HIGHLIGHT_COLOR : '#64748b',
+              fillOpacity: selected ? 0.92 : 0.78
+            };
+          },
+          onEachFeature: function (feat, layer) {
+            const name = feat.properties.name;
+            const n = comCounts[name] || 0;
+            const agg = (!state.segment && !state.scale && !state.origin && !state.search && !Object.values(state.flags).some(Boolean)) ? cubeCom[name] : null;
+            const econ = agg ? `<br>Turnover: <b>${fmtM(agg.rev22)}</b> · Jobs: <b>${fmtInt(agg.emp22)}</b>` : '';
+            layer.bindTooltip(`<b>${esc(name)}</b><br>${fmtInt(n)} companies${econ}`, { sticky: true });
+            layer.on('click', () => {
+              state.comarca = (state.comarca === name) ? '' : name;
+              state.page = 1;
+              renderAll();
+              if (state.comarca) map.fitBounds(layer.getBounds(), { padding: [30, 30], maxZoom: 12 });
+            });
+          }
+        }).addTo(map);
+      }
+    }
+
+    function setViewport(vp) {
+      state.viewport = vp;
+      document.getElementById('btnFocusView').classList.toggle('active', vp === 'focus');
+      document.getElementById('btnCatView').classList.toggle('active', vp === 'catalonia');
+      if (vp === 'focus') {
+        map.setView(FOCUS_CENTER, FOCUS_ZOOM);
+      } else {
+        map.fitBounds(catBounds, { padding: [14, 14] });
+      }
+    }
+
+    // ── Comarca Intelligence Card (with visual mini-bars) ──────────────────
+    function renderMiniBars(items, total, color = '#0072B2') {
+      if (!items.length) return '<p style="font-size:12px;color:var(--muted);margin:0;">No records</p>';
+      const maxV = Math.max(...items.map(([, v]) => v), 1);
+      return items.map(([k, v]) => {
+        const pct = Math.round(v / maxV * 100);
+        const share = total ? Math.round(v / total * 100) : 0;
+        return `<div class="mini-bar-row">
+          <div class="mini-bar-lbl"><span>${esc(k)}</span><span>${v} (${share}%)</span></div>
+          <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${pct}%;background:${color};"></div></div>
+        </div>`;
+      }).join('');
+    }
+
+    function updateIntelCard(filtered) {
+      const card = document.getElementById('intelCard');
+      if (!state.comarca) {
+        card.classList.remove('visible');
+        return;
+      }
+      const rows = filtered.filter(d => d.c === state.comarca);
+      card.classList.add('visible');
+      document.getElementById('intelName').textContent = state.comarca;
+      document.getElementById('intelCountBadge').textContent = `${fmtInt(rows.length)} companies`;
+
+      const cubeCom = aggregates[state.basis][state.excludeNd ? 'no_nd' : 'all'].comarca;
+      const agg = (!state.segment && !state.scale && !state.origin && !state.search && !Object.values(state.flags).some(Boolean)) ? cubeCom[state.comarca] : null;
+      const econBadge = document.getElementById('intelEconBadge');
+      if (agg) {
+        econBadge.textContent = `${fmtM(agg.rev22)} · ${fmtInt(agg.emp22)} jobs`;
+        econBadge.classList.remove('hidden');
+      } else {
+        econBadge.classList.add('hidden');
+      }
+
+      const topN = (arr, keyFn, limit = 3) => {
+        const m = {};
+        for (const r of arr) { const k = keyFn(r); if (k) m[k] = (m[k] || 0) + 1; }
+        return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, limit);
+      };
+
+      const n = rows.length || 1;
+      document.getElementById('intelMunis').innerHTML = renderMiniBars(topN(rows, r => r.m), n, '#0072B2');
+      document.getElementById('intelSegs').innerHTML = renderMiniBars(topN(rows, r => r.sc), n, '#009E73');
+
+      const scaleItems = [
+        ['Startups', rows.filter(r => r.st).length],
+        ['Micro (1–9)', rows.filter(r => r.sz === 'Micro (1-9)').length],
+        ['Small (10–49)', rows.filter(r => r.sz === 'Small (10-49)').length]
+      ];
+      document.getElementById('intelScale').innerHTML = renderMiniBars(scaleItems, n, '#E69F00');
+
+      const intlItems = [
+        ['Exporters', rows.filter(r => r.ex).length],
+        ['Foreign-owned', rows.filter(r => r.fo).length],
+        ['New since 2019', rows.filter(r => r.p19 === 0).length]
+      ];
+      document.getElementById('intelIntl').innerHTML = renderMiniBars(intlItems, n, '#CC79A7');
+    }
+
+    // ── Charts (Chart.js — updates in place; highlights selection cleanly) ───
+    let territoryChart = null, scaleChart = null, segmentChart = null, growthChart = null;
+    let drawerScaleChart = null, drawerCohortChart = null;
+    let terrRawKeys = [], segCurrentRows = [], growthCurrentRows = [];
+
+    function updateCharts() {
+      // 1. Territory / Origin chart (keeps all bars visible; highlights selected bar)
+      const tTitle = document.getElementById('territoryChartTitle');
+      let tLabels = [], tValues = [], activeKey = '';
+      if (state.terrMode === 'comarca') {
+        tTitle.textContent = 'Top Comarques';
+        activeKey = state.comarca;
+        const base = getFiltered('comarca');
+        const counts = {};
+        for (const d of base) if (d.c) counts[d.c] = (counts[d.c] || 0) + 1;
+        const entries = Object.entries(counts).filter(([, v]) => v >= MIN_GROUP).sort((a, b) => b[1] - a[1]).slice(0, 12);
+        if (activeKey && !entries.some(([k]) => k === activeKey)) {
+          entries.push([activeKey, counts[activeKey] || 0]);
+        }
+        tLabels = entries.map(([k]) => k);
+        terrRawKeys = entries.map(([k]) => k);
+        tValues = entries.map(([, v]) => v);
+      } else {
+        tTitle.textContent = 'HQ Outside Catalonia: Origin';
+        activeKey = state.origin;
+        const base = getFiltered('origin');
+        const counts = {};
+        for (const d of base) {
+          if (d.out && d.reg && d.reg !== 'CAT') counts[d.reg] = (counts[d.reg] || 0) + 1;
+        }
+        const entries = Object.entries(counts).filter(([, v]) => v >= MIN_GROUP).sort((a, b) => b[1] - a[1]).slice(0, 12);
+        if (activeKey && !entries.some(([k]) => k === activeKey)) {
+          entries.push([activeKey, counts[activeKey] || 0]);
+        }
+        tLabels = entries.map(([k]) => meta.region_labels[k] || k);
+        terrRawKeys = entries.map(([k]) => k);
+        tValues = entries.map(([, v]) => v);
+      }
+
+      const tColors = terrRawKeys.map(k => activeKey ? (k === activeKey ? HIGHLIGHT_COLOR : MUTED_BAR) : '#0072B2');
+      if (!territoryChart) {
+        territoryChart = new Chart(document.getElementById('territoryChart'), {
+          type: 'bar',
+          data: {
+            labels: tLabels,
+            datasets: [{ label: 'Companies', data: tValues, backgroundColor: tColors, borderRadius: 5 }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 180 },
+            plugins: { legend: { display: false } },
+            onClick: (_, els) => {
+              if (!els.length) return;
+              const k = terrRawKeys[els[0].index];
+              if (!k) return;
+              deferRender(() => {
+                if (state.terrMode === 'comarca') {
+                  state.comarca = (state.comarca === k) ? '' : k;
+                } else {
+                  state.origin = (state.origin === k) ? '' : k;
+                }
+                state.page = 1;
+                renderAll();
+              });
+            }
+          }
+        });
+      } else {
+        territoryChart.data.labels = tLabels;
+        territoryChart.data.datasets[0].data = tValues;
+        territoryChart.data.datasets[0].backgroundColor = tColors;
+        territoryChart.update();
+      }
+
+      // 2. Company Scale Doughnut (keeps all 4 slices visible; highlights selected slice)
+      document.getElementById('scaleFilteredTag').classList.toggle('hidden', !state.scale);
+      const scaleBase = getFiltered('scale');
+      const sCounts = SCALES.map(s => scaleBase.filter(d => d.sz === s).length);
+      const sColors = SCALES.map(s => state.scale ? (state.scale === s ? SCALE_COLORS[s] : SCALE_DIM_COLORS[s]) : SCALE_COLORS[s]);
+      const sBorders = SCALES.map(s => state.scale === s ? 4 : 2);
+      const sBorderColors = SCALES.map(s => state.scale === s ? '#0f172a' : '#ffffff');
+      const sOffsets = SCALES.map(s => state.scale === s ? 14 : 0);
+
+      if (!scaleChart) {
+        scaleChart = new Chart(document.getElementById('scaleChart'), {
+          type: 'doughnut',
+          data: {
+            labels: SCALES,
+            datasets: [{
+              data: sCounts,
+              backgroundColor: sColors,
+              borderWidth: sBorders,
+              borderColor: sBorderColors,
+              offset: sOffsets
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 180 },
+            cutout: '56%',
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { boxWidth: 12, font: { size: 11 } },
+                onClick: (_, legendItem) => {
+                  const clicked = SCALES[legendItem.index];
+                  if (!clicked) return;
+                  deferRender(() => {
+                    state.scale = (state.scale === clicked) ? '' : clicked;
+                    state.page = 1;
+                    renderAll();
+                  });
+                }
+              }
+            },
+            onClick: (_, els) => {
+              if (!els.length) return;
+              const clicked = SCALES[els[0].index];
+              if (!clicked) return;
+              deferRender(() => {
+                state.scale = (state.scale === clicked) ? '' : clicked;
+                state.page = 1;
+                renderAll();
+              });
+            }
+          }
+        });
+      } else {
+        const ds = scaleChart.data.datasets[0];
+        ds.data = sCounts;
+        ds.backgroundColor = sColors;
+        ds.borderWidth = sBorders;
+        ds.borderColor = sBorderColors;
+        ds.offset = sOffsets;
+        scaleChart.update();
+      }
+
+      // 3. Segments & Growth charts
+      if (state.activeTab === 'segments') {
+        const ndKey = state.excludeNd ? 'no_nd' : 'all';
+        const cubeSeg = aggregates[state.basis][ndKey].segment;
+        const canAggSeg = !state.comarca && !state.provincia && !state.scale && !state.origin && !state.search && !Object.values(state.flags).some(Boolean);
+        document.getElementById('btnSegRev').disabled = !canAggSeg;
+        document.getElementById('btnSegEmp').disabled = !canAggSeg;
+        if (!canAggSeg && state.segMetric !== 'count') state.segMetric = 'count';
+        document.getElementById('btnSegCount').classList.toggle('active', state.segMetric === 'count');
+        document.getElementById('btnSegRev').classList.toggle('active', state.segMetric === 'rev');
+        document.getElementById('btnSegEmp').classList.toggle('active', state.segMetric === 'emp');
+
+        const segBase = getFiltered('segment');
+        const segCounts = {};
+        for (const d of segBase) segCounts[d.s] = (segCounts[d.s] || 0) + 1;
+        segCurrentRows = Object.keys(meta.segment_labels).map(full => {
+          const cnt = segCounts[full] || 0;
+          const agg = cubeSeg[full];
+          const val = state.segMetric === 'count' ? cnt : (agg ? (state.segMetric === 'rev' ? +(agg.rev22 / 1000).toFixed(1) : Math.round(agg.emp22)) : 0);
+          return { full, shortLbl: meta.segment_labels[full], cnt, val };
+        }).filter(r => r.cnt >= MIN_GROUP || r.full === state.segment).sort((a, b) => b.val - a.val);
+
+        const segColors = segCurrentRows.map(r => state.segment ? (state.segment === r.full ? HIGHLIGHT_COLOR : MUTED_BAR) : '#0072B2');
+        const segLabel = state.segMetric === 'count' ? 'Companies' : (state.segMetric === 'rev' ? 'Turnover (M€)' : 'Jobs');
+        if (!segmentChart) {
+          segmentChart = new Chart(document.getElementById('segmentChart'), {
+            type: 'bar',
+            data: {
+              labels: segCurrentRows.map(r => r.shortLbl),
+              datasets: [{ label: segLabel, data: segCurrentRows.map(r => r.val), backgroundColor: segColors, borderRadius: 5 }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: { duration: 180 },
+              plugins: { legend: { display: false } },
+              onClick: (_, els) => {
+                if (!els.length) return;
+                const row = segCurrentRows[els[0].index];
+                if (!row) return;
+                deferRender(() => {
+                  state.segment = (state.segment === row.full) ? '' : row.full;
+                  state.page = 1;
+                  renderAll();
+                });
+              }
+            }
+          });
+        } else {
+          segmentChart.data.labels = segCurrentRows.map(r => r.shortLbl);
+          segmentChart.data.datasets[0].label = segLabel;
+          segmentChart.data.datasets[0].data = segCurrentRows.map(r => r.val);
+          segmentChart.data.datasets[0].backgroundColor = segColors;
+          segmentChart.update();
+        }
+
+        // 4. Growth 2017 -> 2022 by Segment (keeps all segments; highlights selected)
+        growthCurrentRows = Object.entries(cubeSeg)
+          .filter(([, v]) => v.lfl_n >= MIN_GROUP)
+          .map(([full, v]) => ({
+            full,
+            shortLbl: meta.segment_labels[full] || full,
+            v17: state.growMetric === 'rev' ? +(v.lfl_rev17 / 1000).toFixed(1) : Math.round(v.lfl_emp17),
+            v22: state.growMetric === 'rev' ? +(v.lfl_rev22 / 1000).toFixed(1) : Math.round(v.lfl_emp22)
+          }))
+          .sort((a, b) => b.v22 - a.v22);
+
+        const g17Colors = growthCurrentRows.map(r => state.segment ? (state.segment === r.full ? '#94a3b8' : '#e2e8f0') : '#cbd5e1');
+        const g22Colors = growthCurrentRows.map(r => state.segment ? (state.segment === r.full ? HIGHLIGHT_COLOR : MUTED_BAR) : '#009E73');
+        if (!growthChart) {
+          growthChart = new Chart(document.getElementById('growthChart'), {
+            type: 'bar',
+            data: {
+              labels: growthCurrentRows.map(r => r.shortLbl),
+              datasets: [
+                { label: '2017', data: growthCurrentRows.map(r => r.v17), backgroundColor: g17Colors, borderRadius: 4 },
+                { label: '2022', data: growthCurrentRows.map(r => r.v22), backgroundColor: g22Colors, borderRadius: 4 }
+              ]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: { duration: 180 },
+              plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+              onClick: (_, els) => {
+                if (!els.length) return;
+                const row = growthCurrentRows[els[0].index];
+                if (!row) return;
+                deferRender(() => {
+                  state.segment = (state.segment === row.full) ? '' : row.full;
+                  state.page = 1;
+                  renderAll();
+                });
+              }
+            }
+          });
+        } else {
+          growthChart.data.labels = growthCurrentRows.map(r => r.shortLbl);
+          growthChart.data.datasets[0].data = growthCurrentRows.map(r => r.v17);
+          growthChart.data.datasets[0].backgroundColor = g17Colors;
+          growthChart.data.datasets[1].data = growthCurrentRows.map(r => r.v22);
+          growthChart.data.datasets[1].backgroundColor = g22Colors;
+          growthChart.update();
+        }
+      }
+    }
+
+    // ── KPIs & Active Filter Bar ───────────────────────────────────────────
+    function updateKPIsAndFilters(filtered) {
+      const totalN = companies.length;
+      document.getElementById('kpiCompanies').textContent = fmtInt(filtered.length);
+      document.getElementById('kpiCompaniesSub').textContent = `${(filtered.length / totalN * 100).toFixed(1)}% of ${fmtInt(totalN)} sector companies`;
+
+      const agg = getCurrentAggregate();
+      if (agg && !agg.suppressed) {
+        document.getElementById('kpiTurnover').textContent = fmtM(agg.rev22);
+        document.getElementById('kpiTurnoverSub').textContent = `${state.basis === 'adjusted' ? 'Catalonia EdTech adjusted' : 'Company-wide total'}`;
+        document.getElementById('kpiJobs').textContent = fmtInt(agg.emp22);
+        document.getElementById('kpiJobsSub').textContent = `${state.basis === 'adjusted' ? 'Catalonia EdTech adjusted' : 'Company-wide total'}`;
+        if (agg.lfl_n >= MIN_GROUP && agg.lfl_rev17 > 0 && agg.lfl_emp17 > 0) {
+          const rg = ((agg.lfl_rev22 / agg.lfl_rev17 - 1) * 100).toFixed(0);
+          const eg = ((agg.lfl_emp22 / agg.lfl_emp17 - 1) * 100).toFixed(0);
+          document.getElementById('kpiGrowth').textContent = `${rg >= 0 ? '+' : ''}${rg}% rev`;
+          document.getElementById('kpiGrowthSub').textContent = `${eg >= 0 ? '+' : ''}${eg}% jobs (${fmtInt(agg.lfl_n)} firms ≤ 2017)`;
+        } else {
+          document.getElementById('kpiGrowth').textContent = 'n/a';
+          document.getElementById('kpiGrowthSub').textContent = 'Group < ' + MIN_GROUP + ' firms';
+        }
+      } else {
+        const msg = agg && agg.suppressed ? `Hidden (< ${MIN_GROUP} firms)` : 'Aggregate only';
+        const sub = agg && agg.suppressed ? 'Privacy threshold' : 'Clear sub-filters for aggregate';
+        document.getElementById('kpiTurnover').textContent = msg;
+        document.getElementById('kpiTurnoverSub').textContent = sub;
+        document.getElementById('kpiJobs').textContent = msg;
+        document.getElementById('kpiJobsSub').textContent = sub;
+        document.getElementById('kpiGrowth').textContent = msg;
+        document.getElementById('kpiGrowthSub').textContent = sub;
+      }
+
+      const chips = [];
+      if (state.segment) chips.push({ label: `Segment: ${meta.segment_labels[state.segment] || state.segment}`, clear: () => { state.segment = ''; } });
+      if (state.comarca) chips.push({ label: `Comarca: ${state.comarca}`, clear: () => { state.comarca = ''; } });
+      if (state.provincia) chips.push({ label: `Province: ${state.provincia}`, clear: () => { state.provincia = ''; } });
+      if (state.scale) chips.push({ label: `Scale: ${state.scale}`, clear: () => { state.scale = ''; } });
+      if (state.origin) chips.push({ label: `Origin: ${meta.region_labels[state.origin] || state.origin}`, clear: () => { state.origin = ''; } });
+      if (state.excludeNd) chips.push({ label: "Excluding 'n.d.' imputed", clear: () => { state.excludeNd = false; document.getElementById('chkExcludeNd').checked = false; } });
+      const flagNames = { st: 'Startups', ex: 'Exporters', fo: 'Foreign-owned', out: 'HQ outside Catalonia', p19_new: 'New since 2019' };
+      for (const [fk, active] of Object.entries(state.flags)) {
+        if (active) chips.push({ label: flagNames[fk], clear: () => { state.flags[fk] = false; } });
+      }
+      if (state.search.trim()) chips.push({ label: `Search: "${state.search.trim()}"`, clear: () => { state.search = ''; document.getElementById('searchInput').value = ''; } });
+
+      const bar = document.getElementById('activeFiltersBar');
+      const box = document.getElementById('activeChips');
+      box.innerHTML = '';
+      if (chips.length) {
+        bar.classList.add('visible');
+        for (const ch of chips) {
+          const el = document.createElement('span');
+          el.className = 'active-chip';
+          el.innerHTML = `${esc(ch.label)} <button title="Remove">×</button>`;
+          el.querySelector('button').onclick = () => { ch.clear(); state.page = 1; renderAll(); };
+          box.appendChild(el);
+        }
+      } else {
+        bar.classList.remove('visible');
+      }
+
+      segSelect.value = state.segment;
+      document.getElementById('btnBasisAdj').classList.toggle('active', state.basis === 'adjusted');
+      document.getElementById('btnBasisTot').classList.toggle('active', state.basis === 'total');
+      document.querySelectorAll('.chip-btn').forEach(b => b.classList.toggle('active', !!state.flags[b.dataset.flag]));
+    }
+
+    // ── Directory Table & Rich Visual Profile Drawer ───────────────────────
+    function updateDirectory(filtered) {
+      const total = filtered.length;
+      const pages = Math.max(1, Math.ceil(total / state.pageSize));
+      if (state.page > pages) state.page = pages;
+      const start = (state.page - 1) * state.pageSize;
+      const slice = filtered.slice(start, start + state.pageSize);
+
+      const tbody = document.getElementById('directoryBody');
+      tbody.innerHTML = slice.length ? slice.map(d => `
+        <tr data-id="${d.id}">
+          <td>
+            <div style="font-weight:700;color:var(--ink);">${esc(d.n)}</div>
+            <div style="font-size:11px;color:var(--muted);">${esc(d.l)}${d.w ? ` · <a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Web ↗</a>` : ''}</div>
+          </td>
+          <td>
+            <div style="font-weight:600;">${esc(d.m)}</div>
+            <div style="font-size:11px;color:var(--muted);">${esc(d.c)}, ${esc(d.p)}</div>
+          </td>
+          <td>
+            <span class="tag" style="border-left:3px solid ${SCALE_COLORS[d.sz] || '#0072B2'};">${esc(d.sz)}</span>
+            <div style="font-size:11px;color:var(--muted);margin-top:3px;">${d.y ? `Est. ${d.y}` : 'Est. n/a'}${d.st ? ' · Startup' : ''}</div>
+          </td>
+          <td style="max-width:240px;">
+            <div style="font-weight:500;">${esc(d.sc)}</div>
+            <div style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(d.cn)}</div>
+          </td>
+        </tr>
+      `).join('') : '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px;">No companies match current filters.</td></tr>';
+
+      tbody.querySelectorAll('tr[data-id]').forEach(tr => {
+        tr.onclick = () => openDrawer(Number(tr.dataset.id));
+      });
+
+      document.getElementById('pageInfo').textContent = total
+        ? `Showing ${start + 1} to ${Math.min(start + state.pageSize, total)} of ${fmtInt(total)} companies`
+        : 'Showing 0 companies';
+      document.getElementById('btnPrev').disabled = state.page <= 1;
+      document.getElementById('btnNext').disabled = state.page >= pages;
+    }
+
+    function openDrawer(id) {
+      const d = companies.find(c => c.id === id);
+      if (!d) return;
+
+      // Destroy existing drawer charts BEFORE replacing DOM canvases
+      if (drawerScaleChart) { drawerScaleChart.destroy(); drawerScaleChart = null; }
+      if (drawerCohortChart) { drawerCohortChart.destroy(); drawerCohortChart = null; }
+
+      const scaleColor = SCALE_COLORS[d.sz] || '#0072B2';
+      const segPeers = companies.filter(c => c.s === d.s);
+      const muniPeers = companies.filter(c => c.m === d.m);
+      const muniSegCount = muniPeers.filter(c => c.s === d.s).length;
+      const age = d.y ? Math.max(0, REF_YEAR - d.y) : null;
+
+      // Initials monogram
+      const initials = (d.n || 'ED').replace(/[^A-Za-z0-9\s]/g, '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'ED';
+
+      // Age percentile among segment peers with founded year
+      const peersWithYear = segPeers.filter(c => c.y != null);
+      let ageSub = d.y ? `Founded ${d.y}` : 'Founding date n.d.';
+      if (d.y && peersWithYear.length >= 5) {
+        const youngerOrEqual = peersWithYear.filter(c => c.y >= d.y).length;
+        const pctOlder = Math.round((youngerOrEqual / peersWithYear.length) * 100);
+        ageSub = `Est. ${d.y} · Older than ${pctOlder}% of peers`;
+      }
+
+      // Scale distribution & tier percentile in segment
+      const segScaleCounts = SCALES.map(sz => segPeers.filter(c => c.sz === sz).length);
+      const sameScaleShare = Math.round(segPeers.filter(c => c.sz === d.sz).length / (segPeers.length || 1) * 100);
+      const sectorShare = (segPeers.length / (companies.length || 1) * 100).toFixed(1);
+      const muniSegShare = muniPeers.length ? Math.round(muniSegCount / muniPeers.length * 100) : 0;
+
+      // Founding era cohorts vs segment peers
+      const COHORTS = [
+        { label: '≤1999', test: y => y <= 1999 },
+        { label: '2000–09', test: y => y >= 2000 && y <= 2009 },
+        { label: '2010–14', test: y => y >= 2010 && y <= 2014 },
+        { label: '2015–18', test: y => y >= 2015 && y <= 2018 },
+        { label: '2019+', test: y => y >= 2019 }
+      ];
+      const cohortCounts = COHORTS.map(co => peersWithYear.filter(c => co.test(c.y)).length);
+      const companyCohortIdx = d.y ? COHORTS.findIndex(co => co.test(d.y)) : -1;
+
+      const segStPct = Math.round(segPeers.filter(c => c.st).length / (segPeers.length || 1) * 100);
+      const segExPct = Math.round(segPeers.filter(c => c.ex).length / (segPeers.length || 1) * 100);
+      const segFoPct = Math.round(segPeers.filter(c => c.fo).length / (segPeers.length || 1) * 100);
+      const segP19Pct = Math.round(segPeers.filter(c => c.p19 === 1).length / (segPeers.length || 1) * 100);
+
+      const badges = [`<span class="hero-badge">${esc(d.sz)}</span>`];
+      if (d.st) badges.push('<span class="hero-badge">🚀 Startup</span>');
+      if (d.ex) badges.push('<span class="hero-badge">🌍 Exporter</span>');
+      if (d.rx) badges.push('<span class="hero-badge">Regular Exporter</span>');
+      if (d.fo) badges.push('<span class="hero-badge">Foreign-owned</span>');
+      if (d.out) badges.push(`<span class="hero-badge">HQ: ${esc(d.reg)}</span>`);
+      badges.push(d.p19 ? '<span class="hero-badge">2019 Panel</span>' : '<span class="hero-badge">✨ New since 2019</span>');
+
+      const benchRow = (label, pct, hasTrait) => `
+        <div class="mini-bar-row">
+          <div class="mini-bar-lbl">
+            <span>${label} ${hasTrait ? '<b style="color:var(--accent);">· Yes</b>' : '<span style="color:var(--muted);">· No</span>'}</span>
+            <span>${pct}% of segment</span>
+          </div>
+          <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${pct}%;background:${hasTrait ? HIGHLIGHT_COLOR : '#94a3b8'};"></div></div>
+        </div>`;
+
+      document.getElementById('drawerBody').innerHTML = `
+        <div class="drawer-hero" style="background:linear-gradient(135deg, ${scaleColor}, #0f172a);">
+          <div class="hero-top">
+            <div class="hero-avatar">${esc(initials)}</div>
+            <div style="min-width:0;">
+              <h3>${esc(d.n)}</h3>
+              <div class="legal-sub">${esc(d.l)}</div>
+            </div>
+          </div>
+          <div class="hero-badges">${badges.join('')}</div>
+        </div>
+        <div class="drawer-content">
+          <div class="drawer-actions">
+            ${d.w ? `<a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" class="btn-primary">Visit Website ↗</a>` : ''}
+            ${d.lat != null ? `<button id="btnZoomPin" class="btn-ghost">📍 Locate on Map</button>` : ''}
+            <button id="btnFilterSeg" class="btn-ghost">Filter Segment</button>
+            ${d.c ? `<button id="btnFilterCom" class="btn-ghost">Filter Comarca</button>` : ''}
+          </div>
+
+          <div class="drawer-kpis">
+            <div class="d-kpi">
+              <span>Age (${REF_YEAR})</span>
+              <b>${age !== null ? `${age} yrs` : 'n/a'}</b>
+              <small title="${esc(ageSub)}">${esc(ageSub)}</small>
+            </div>
+            <div class="d-kpi">
+              <span>Scale Tier</span>
+              <b>${esc(d.sz.split(' ')[0])}</b>
+              <small>${sameScaleShare}% of segment share this tier</small>
+            </div>
+            <div class="d-kpi">
+              <span>Segment Ecosystem</span>
+              <b>${fmtInt(segPeers.length)} peers</b>
+              <small>${sectorShare}% of Catalonia EdTech</small>
+            </div>
+            <div class="d-kpi">
+              <span>Local Hub · ${esc(d.m || 'n/a')}</span>
+              <b>${fmtInt(muniPeers.length)} firms</b>
+              <small>${muniSegShare}% in same segment</small>
+            </div>
+          </div>
+
+          <div class="drawer-section">
+            <div class="drawer-section-head">
+              <h4>Scale vs. Segment Peers (${fmtInt(segPeers.length)})</h4>
+              <span class="drawer-legend-note">● Highlighted = This firm</span>
+            </div>
+            <div class="drawer-chart-box"><canvas id="drawerScaleChart"></canvas></div>
+          </div>
+
+          <div class="drawer-section">
+            <div class="drawer-section-head">
+              <h4>Founding Wave vs. Segment Peers</h4>
+              <span class="drawer-legend-note">${companyCohortIdx >= 0 ? `Cohort: ${COHORTS[companyCohortIdx].label}` : 'Founding date n.d.'}</span>
+            </div>
+            <div class="drawer-chart-box"><canvas id="drawerCohortChart"></canvas></div>
+          </div>
+
+          <div class="drawer-section">
+            <div class="drawer-section-head">
+              <h4>Profile vs. Segment Benchmarks</h4>
+            </div>
+            ${benchRow('Startups', segStPct, !!d.st)}
+            ${benchRow('Exporters', segExPct, !!d.ex)}
+            ${benchRow('Foreign-owned', segFoPct, !!d.fo)}
+            ${benchRow('Continuing from 2019', segP19Pct, d.p19 === 1)}
+          </div>
+
+          <div class="drawer-section">
+            <div class="drawer-section-head">
+              <h4>Classification &amp; Geography</h4>
+            </div>
+            <div class="drawer-meta-grid">
+              <div class="meta-tile full"><span>Market Segment</span><strong>${esc(d.s)}</strong></div>
+              <div class="meta-tile full"><span>Activity (CNAE)</span><strong>${esc(d.cn || 'n/a')}</strong></div>
+              <div class="meta-tile"><span>Municipality</span><strong>${esc(d.m || 'n/a')}</strong></div>
+              <div class="meta-tile"><span>Comarca · Province</span><strong>${esc(d.c || 'n/a')} · ${esc(d.p || 'n/a')}</strong></div>
+              <div class="meta-tile full"><span>Region of Origin</span><strong>${esc(meta.region_labels[d.reg] || d.reg || 'n/a')}</strong></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      drawerScaleChart = new Chart(document.getElementById('drawerScaleChart'), {
+        type: 'bar',
+        data: {
+          labels: SCALES,
+          datasets: [{
+            label: 'Peers in segment',
+            data: segScaleCounts,
+            backgroundColor: SCALES.map(sz => sz === d.sz ? HIGHLIGHT_COLOR : '#cbd5e1'),
+            borderRadius: 5
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 150 },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => SCALES[ctx.dataIndex] === d.sz ? '← This company\'s tier' : ''
+              }
+            }
+          },
+          scales: { x: { grid: { display: false } }, y: { grid: { display: false }, ticks: { font: { size: 11 } } } }
+        }
+      });
+
+      drawerCohortChart = new Chart(document.getElementById('drawerCohortChart'), {
+        type: 'bar',
+        data: {
+          labels: COHORTS.map(co => co.label),
+          datasets: [{
+            label: 'Segment peers founded',
+            data: cohortCounts,
+            backgroundColor: COHORTS.map((_, i) => i === companyCohortIdx ? HIGHLIGHT_COLOR : '#93c5fd'),
+            borderRadius: 5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 150 },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => ctx.dataIndex === companyCohortIdx ? `← This firm (${d.y})` : ''
+              }
+            }
+          },
+          scales: { x: { grid: { display: false }, ticks: { font: { size: 11 } } }, y: { grid: { color: '#e2e8f0' }, ticks: { font: { size: 10 }, precision: 0 } } }
+        }
+      });
+
+      const zBtn = document.getElementById('btnZoomPin');
+      if (zBtn) {
+        zBtn.onclick = () => {
+          closeDrawer();
+          if (state.mapMode !== 'pin') {
+            state.mapMode = 'pin';
+            document.getElementById('btnPinMode').classList.add('active');
+            document.getElementById('btnChoroMode').classList.remove('active');
+            renderAll();
+          }
+          map.setView([d.lat, d.lon], 13);
+          document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+      }
+      document.getElementById('btnFilterSeg').onclick = () => {
+        closeDrawer();
+        state.segment = d.s;
+        state.page = 1;
+        renderAll();
+      };
+      const fComBtn = document.getElementById('btnFilterCom');
+      if (fComBtn) {
+        fComBtn.onclick = () => {
+          closeDrawer();
+          state.comarca = d.c;
+          state.page = 1;
+          renderAll();
+        };
+      }
+      document.getElementById('drawer').classList.add('open');
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawer').classList.remove('open');
+    }
+    window.__openDrawer = openDrawer;
+
+    function renderAll() {
+      const filtered = getFiltered();
+      updateKPIsAndFilters(filtered);
+      updateIntelCard(filtered);
+      updateMap(filtered);
+      updateCharts();
+      updateDirectory(filtered);
+    }
+
+    // ── Event Listeners ────────────────────────────────────────────────────
+    segSelect.onchange = e => { state.segment = e.target.value; state.page = 1; renderAll(); };
+    document.getElementById('btnBasisAdj').onclick = () => { state.basis = 'adjusted'; renderAll(); };
+    document.getElementById('btnBasisTot').onclick = () => { state.basis = 'total'; renderAll(); };
+    document.getElementById('chkExcludeNd').onchange = e => { state.excludeNd = e.target.checked; state.page = 1; renderAll(); };
+    document.querySelectorAll('.chip-btn').forEach(btn => {
+      btn.onclick = () => {
+        const k = btn.dataset.flag;
+        state.flags[k] = !state.flags[k];
+        state.page = 1;
+        renderAll();
+      };
+    });
+    document.getElementById('btnClearAll').onclick = () => {
+      state.segment = state.comarca = state.provincia = state.scale = state.origin = state.search = '';
+      state.excludeNd = false;
+      Object.keys(state.flags).forEach(k => state.flags[k] = false);
+      document.getElementById('chkExcludeNd').checked = false;
+      document.getElementById('searchInput').value = '';
+      state.page = 1;
+      renderAll();
+      setViewport('focus');
+    };
+    document.getElementById('btnClearComarca').onclick = () => { state.comarca = ''; state.page = 1; renderAll(); };
+    document.getElementById('btnPinMode').onclick = () => {
+      state.mapMode = 'pin';
+      document.getElementById('btnPinMode').classList.add('active');
+      document.getElementById('btnChoroMode').classList.remove('active');
+      renderAll();
+    };
+    document.getElementById('btnChoroMode').onclick = () => {
+      state.mapMode = 'choro';
+      document.getElementById('btnChoroMode').classList.add('active');
+      document.getElementById('btnPinMode').classList.remove('active');
+      renderAll();
+    };
+    document.getElementById('btnFocusView').onclick = () => setViewport('focus');
+    document.getElementById('btnCatView').onclick = () => setViewport('catalonia');
+
+    document.getElementById('tabBtnTerritory').onclick = () => {
+      state.activeTab = 'territory';
+      document.getElementById('tabBtnTerritory').classList.add('active');
+      document.getElementById('tabBtnSegments').classList.remove('active');
+      document.getElementById('tabTerritory').classList.remove('hidden');
+      document.getElementById('tabSegments').classList.add('hidden');
+      updateCharts();
+      if (territoryChart) territoryChart.resize();
+      if (scaleChart) scaleChart.resize();
+    };
+    document.getElementById('tabBtnSegments').onclick = () => {
+      state.activeTab = 'segments';
+      document.getElementById('tabBtnSegments').classList.add('active');
+      document.getElementById('tabBtnTerritory').classList.remove('active');
+      document.getElementById('tabSegments').classList.remove('hidden');
+      document.getElementById('tabTerritory').classList.add('hidden');
+      updateCharts();
+      if (segmentChart) segmentChart.resize();
+      if (growthChart) growthChart.resize();
+    };
+
+    document.getElementById('btnTerrComarca').onclick = () => {
+      state.terrMode = 'comarca';
+      document.getElementById('btnTerrComarca').classList.add('active');
+      document.getElementById('btnTerrOrigin').classList.remove('active');
+      updateCharts();
+    };
+    document.getElementById('btnTerrOrigin').onclick = () => {
+      state.terrMode = 'origin';
+      document.getElementById('btnTerrOrigin').classList.add('active');
+      document.getElementById('btnTerrComarca').classList.remove('active');
+      updateCharts();
+    };
+    document.getElementById('btnSegCount').onclick = () => { state.segMetric = 'count'; updateCharts(); };
+    document.getElementById('btnSegRev').onclick = () => { state.segMetric = 'rev'; updateCharts(); };
+    document.getElementById('btnSegEmp').onclick = () => { state.segMetric = 'emp'; updateCharts(); };
+    document.getElementById('btnGrowRev').onclick = () => {
+      state.growMetric = 'rev';
+      document.getElementById('btnGrowRev').classList.add('active');
+      document.getElementById('btnGrowEmp').classList.remove('active');
+      updateCharts();
+    };
+    document.getElementById('btnGrowEmp').onclick = () => {
+      state.growMetric = 'emp';
+      document.getElementById('btnGrowEmp').classList.add('active');
+      document.getElementById('btnGrowRev').classList.remove('active');
+      updateCharts();
+    };
+
+    document.getElementById('searchInput').oninput = e => { state.search = e.target.value; state.page = 1; renderAll(); };
+    document.getElementById('btnPrev').onclick = () => { if (state.page > 1) { state.page--; updateDirectory(getFiltered()); } };
+    document.getElementById('btnNext').onclick = () => { state.page++; updateDirectory(getFiltered()); };
+    document.getElementById('btnCloseDrawer').onclick = closeDrawer;
+    document.getElementById('drawerBg').onclick = closeDrawer;
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+
+    // Initial render (keeps default zoomed-in BCN Metro focus view)
+    setViewport('focus');
+    renderAll();
+  })();
+  </script>
+</body>
+</html>

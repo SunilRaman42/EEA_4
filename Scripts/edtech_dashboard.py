@@ -2,15 +2,16 @@
 """
 edtech_dashboard.py
 -------------------
-Runs LOCALLY on your xlsx (nothing is uploaded anywhere). Produces:
+Reads your local .xlsx (nothing is uploaded anywhere) and produces:
 
-  1. <out-dir>/edtech_anonymized.xlsx  -> shareable copy without identifiers
-  2. <out-dir>/edtech_dashboard.html   -> interactive dashboard (open in a browser)
+  1. <out-dir>/edtech_anonymized.xlsx  -> shareable spreadsheet without identifiers
+  2. <out-dir>/edtech_dashboard.html   -> interactive Leaflet + Chart.js explorer
+                                          (ready for GitHub Pages / iframe embed)
 
-The dashboard never uses NIF, BVD, names, web, source or postal code.
-Charts badged "NEW" are not in the ACCIÓ June 2024 snapshot.
+The web explorer drops NIF, BVD, postal code, source, individual revenue, and exact
+headcount (only company scale bands and group-level aggregates are included).
 
-Install:   pip install pandas openpyxl plotly
+Install:   pip install pandas openpyxl
 Usage:     python edtech_dashboard.py --input my_file.xlsx
            python edtech_dashboard.py --input my_file.xlsx --bands --min-group 5
            python edtech_dashboard.py --input my_file.xlsx --filter provincia=Barcelona
@@ -23,20 +24,14 @@ Headers are matched ignoring case, accents, extra spaces and the
 from __future__ import annotations
 
 import argparse
-import html as _html
 import json
 import re
 import sys
 import unicodedata
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
-from plotly.offline import get_plotlyjs, get_plotlyjs_version
-from plotly.subplots import make_subplots
 
 # --------------------------------------------------------------------------
 # 1. CONFIG: logical key -> column header in your file
@@ -89,9 +84,6 @@ FLAGS = ["in2019", "foreign_sub", "is_foreign_sub", "exporter", "reg_exporter",
          "startup", "pime", "large", "over10", "outside", "presence"]
 NUMS = ["intensity", "edutech", "last_year", "rev22_t", "rev22_a", "rev17_t",
         "rev17_a", "emp22_t", "emp22_a", "emp17_t", "emp17_a"]
-
-PAL = px.colors.qualitative.Safe
-BLUE, GREY, TEAL = "#3b6ea5", "#b8bfc9", "#2a9d8f"
 
 
 # --------------------------------------------------------------------------
@@ -262,378 +254,219 @@ def anonymize(df: pd.DataFrame, bands: bool, seed: int = 1) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------
-# 4. Charts
+# 4. Interactive Explorer Payload & HTML Assembly
 # --------------------------------------------------------------------------
-CHARTS = []
+SEGMENT_SHORT = {
+    "A.": "A. Traditional publishers",
+    "B.": "B. Digital content & challengers",
+    "C.": "C. Software & digital support tools",
+    "D.": "D. School management platforms",
+    "E.": "E. Learning management (LMS)",
+    "F.": "F. Infrastructure & equipment (Pure)",
+    "G.": "G. Digital consultancies (Vertical)",
+    "H.": "H. Digital schools & e-learning",
+    "I.": "I. Digital consultancies (Capacity)",
+    "J.": "J. Venturing & entrepreneurship",
+    "K.": "K. Infrastructure & equipment (Capacity)",
+}
+
+REGION_LABELS = {
+    "CAT": "Catalonia", "US": "United States", "FR": "France", "ES": "Spain (outside CAT)",
+    "GB": "United Kingdom", "JP": "Japan", "LU": "Luxembourg", "DE": "Germany",
+    "NL": "Netherlands", "BE": "Belgium", "CH": "Switzerland", "FI": "Finland",
+    "TW": "Taiwan", "CA": "Canada", "SE": "Sweden", "NZ": "New Zealand",
+    "IT": "Italy", "IE": "Ireland", "DK": "Denmark", "AT": "Austria",
+    "NO": "Norway", "PT": "Portugal", "IL": "Israel", "CN": "China",
+}
 
 
-def chart(title, new=True, wide=False, note=""):
-    def deco(fn):
-        CHARTS.append((title, new, wide, note, fn))
-        return fn
-    return deco
+def _short_segment(seg: str) -> str:
+    s = str(seg or "").strip()
+    for prefix, label in SEGMENT_SHORT.items():
+        if s.startswith(prefix):
+            return label
+    return s[:48] + ("…" if len(s) > 48 else "")
 
 
-def need(df, *keys):
-    miss = [k for k in keys if k not in df.columns or df[k].dropna().empty]
-    if miss:
-        raise ValueError("missing/empty: " + ", ".join(CONFIG.get(k, k) for k in miss))
+def _scale_tier(emp_val) -> str:
+    if pd.isna(emp_val) or emp_val <= 9:
+        return "Micro (1-9)"
+    if emp_val <= 49:
+        return "Small (10-49)"
+    if emp_val <= 249:
+        return "Medium (50-249)"
+    return "Large (250+)"
 
 
-def style(fig, h=380):
-    fig.update_layout(template="plotly_white", height=h,
-                      margin=dict(l=10, r=10, t=40, b=10),
-                      font=dict(family="Arial, sans-serif", size=12),
-                      legend=dict(orientation="h", y=-0.15))
-    return fig
+def _norm_muni(s: str) -> str:
+    t = norm(s)
+    m = re.match(r"^(.+),\s*(l'|el|la|les|els)$", t)
+    if m:
+        art = m.group(2)
+        t = (art + m.group(1)) if art == "l'" else (art + " " + m.group(1))
+    aliases = {"bigues i riells del fai": "bigues i riells"}
+    return aliases.get(t, t)
 
 
-def lfl(df, *cols):
-    """Like-for-like: companies founded by 2017 with all the given metrics > 0."""
-    m = pd.Series(True, index=df.index)
-    for c in cols:
-        m &= df[c].gt(0)
-    if "founded_year" in df.columns:
-        m &= df["founded_year"].le(2017)
-    return df[m]
+def _clean_web(w) -> str:
+    if pd.isna(w):
+        return ""
+    t = str(w).strip()
+    if not t or t.lower() in ("n.d.", "na", "n/a", "-"):
+        return ""
+    if not t.startswith(("http://", "https://")):
+        return "https://" + t
+    return t
 
 
-def by_segment(d, cols, min_n):
-    g = d.groupby("segment").agg(n=("segment", "size"), **{c: (c, "sum") for c in cols})
-    return g[g.n >= min_n]
+def _load_geo(args) -> tuple[dict, dict]:
+    geo_path = Path(__file__).resolve().parent / "catalonia_geo.json"
+    geo_data = json.loads(geo_path.read_text(encoding="utf-8")) if geo_path.exists() else {}
+    comarques = geo_data.get("comarques", {"type": "FeatureCollection", "features": []})
+    if args.comarca_geojson:
+        custom = json.loads(Path(args.comarca_geojson).read_text(encoding="utf-8"))
+        key_name = args.geo_key.split(".")[-1]
+        for f in custom.get("features", []):
+            props = f.get("properties", {})
+            if "name" not in props and key_name in props:
+                props["name"] = props[key_name]
+        comarques = custom
+    return comarques, geo_data.get("municipalities", {})
 
 
-@chart("Segments: companies, revenue and jobs (2022)", new=False, wide=True)
-def c_segments(ctx):
-    df = ctx.df
-    need(df, "segment")
-    g = df.groupby("segment").agg(companies=("segment", "size"),
-                                  rev=("rev22", "sum"), emp=("emp22", "sum"))
-    g = g[g.companies >= ctx.args.min_group].sort_values("companies")
-    fig = make_subplots(rows=1, cols=3, shared_yaxes=True,
-                        subplot_titles=("Companies", "Revenue 2022 (M€)", "Employees 2022"))
-    for i, (c, div) in enumerate([("companies", 1), ("rev", 1000), ("emp", 1)], 1):
-        fig.add_bar(y=g.index, x=g[c] / div, orientation="h",
-                    marker_color=PAL[i - 1], showlegend=False, row=1, col=i)
-    return style(fig, 120 + 38 * len(g))
+def _agg_stats(sub: pd.DataFrame, basis_suffix: str) -> dict:
+    r22 = f"rev22_{basis_suffix}"
+    e22 = f"emp22_{basis_suffix}"
+    r17 = f"rev17_{basis_suffix}"
+    e17 = f"emp17_{basis_suffix}"
+    rev22 = float(sub[r22].sum()) if r22 in sub else 0.0
+    emp22 = float(sub[e22].sum()) if e22 in sub else 0.0
+
+    lfl_m = pd.Series(True, index=sub.index)
+    for col in (r17, r22, e17, e22):
+        if col in sub:
+            lfl_m &= sub[col].gt(0)
+        else:
+            lfl_m &= False
+    if "founded_year" in sub:
+        lfl_m &= sub["founded_year"].le(2017)
+    lfl_sub = sub[lfl_m]
+    return {
+        "n": int(len(sub)),
+        "rev22": round(rev22, 2),
+        "emp22": round(emp22, 1),
+        "lfl_n": int(len(lfl_sub)),
+        "lfl_rev17": round(float(lfl_sub[r17].sum()), 2) if len(lfl_sub) else 0.0,
+        "lfl_rev22": round(float(lfl_sub[r22].sum()), 2) if len(lfl_sub) else 0.0,
+        "lfl_emp17": round(float(lfl_sub[e17].sum()), 1) if len(lfl_sub) else 0.0,
+        "lfl_emp22": round(float(lfl_sub[e22].sum()), 1) if len(lfl_sub) else 0.0,
+    }
 
 
-@chart("Revenue and jobs 2017 vs 2022 by segment (like-for-like)", wide=True,
-       note="Only companies with data in both years, to avoid bias from young firms.")
-def c_2017_2022(ctx):
-    df = ctx.df
-    need(df, "rev17", "rev22", "emp17", "emp22")
-    r = by_segment(lfl(df, "rev17", "rev22"), ["rev17", "rev22"], ctx.args.min_group)
-    e = by_segment(lfl(df, "emp17", "emp22"), ["emp17", "emp22"], ctx.args.min_group)
-    fig = make_subplots(rows=1, cols=2, subplot_titles=("Revenue (M€)", "Employees"))
-    for yr, col in (("2017", GREY), ("2022", BLUE)):
-        fig.add_bar(x=r.index, y=r[f"rev{yr[2:]}"] / 1000, name=yr, marker_color=col,
-                    row=1, col=1, legendgroup=yr)
-        fig.add_bar(x=e.index, y=e[f"emp{yr[2:]}"], name=yr, marker_color=col,
-                    row=1, col=2, legendgroup=yr, showlegend=False)
-    fig.update_layout(barmode="group")
-    return style(fig, 420)
+def _build_aggregates(df: pd.DataFrame, min_group: int) -> dict:
+    out = {}
+    for basis_name, suffix in (("adjusted", "a"), ("total", "t")):
+        out[basis_name] = {}
+        for nd_key, sub_all in (("all", df), ("no_nd", df[df["last_year"].notna()] if "last_year" in df else df)):
+            dims = {"overall": _agg_stats(sub_all, suffix)}
+            for dim_key, col in (("segment", "segment"), ("comarca", "comarca"),
+                                 ("provincia", "provincia"), ("scale", "_scale")):
+                d = {}
+                if col in sub_all:
+                    for val, grp in sub_all.groupby(col, dropna=True):
+                        if len(grp) >= min_group:
+                            d[str(val)] = _agg_stats(grp, suffix)
+                dims[dim_key] = d
+            out[basis_name][nd_key] = dims
+    return out
 
 
-@chart("Dumbbell: revenue 2017 → 2022 by segment")
-def c_dumbbell(ctx):
-    df = ctx.df
-    need(df, "rev17", "rev22")
-    r = by_segment(lfl(df, "rev17", "rev22"), ["rev17", "rev22"], ctx.args.min_group) / 1
-    r = r.drop(columns="n") / 1000
-    r["growth"] = (r.rev22 / r.rev17 - 1) * 100
-    r = r.sort_values("rev22")
-    fig = go.Figure()
-    for seg, row in r.iterrows():
-        fig.add_scatter(x=[row.rev17, row.rev22], y=[seg, seg], mode="lines",
-                        line=dict(color=GREY, width=3), showlegend=False, hoverinfo="skip")
-    fig.add_scatter(x=r.rev17, y=r.index, mode="markers", name="2017",
-                    marker=dict(color=GREY, size=11))
-    fig.add_scatter(x=r.rev22, y=r.index, mode="markers", name="2022",
-                    marker=dict(color=BLUE, size=11), customdata=r.growth,
-                    hovertemplate="%{y}<br>2022: %{x:,.1f} M€<br>growth: %{customdata:.0f}%")
-    fig.update_xaxes(title="Revenue (M€)")
-    return style(fig, 120 + 38 * len(r))
+def _build_explorer_payload(df: pd.DataFrame, args) -> dict:
+    comarques_gj, mun_centroids = _load_geo(args)
+    work = df.copy()
+    emp_col = "emp22_t" if "emp22_t" in work else "emp22"
+    work["_scale"] = work[emp_col].map(_scale_tier) if emp_col in work else "Micro (1-9)"
+    work = work.sample(frac=1, random_state=1).reset_index(drop=True)
+
+    def _s(row, col):
+        v = row.get(col)
+        return "" if pd.isna(v) else str(v).strip()
+
+    def _flag(row, col):
+        v = row.get(col)
+        return 1 if pd.notna(v) and float(v) == 1.0 else 0
+
+    companies = []
+    segment_labels = {}
+    region_labels = dict(REGION_LABELS)
+
+    for idx, row in work.iterrows():
+        seg = _s(row, "segment") or "Unclassified"
+        short_seg = _short_segment(seg)
+        segment_labels[seg] = short_seg
+
+        muni = _s(row, "municipi")
+        m_info = mun_centroids.get(_norm_muni(muni)) if muni else None
+        lat, lon = m_info["latlon"] if m_info else (None, None)
+
+        brand = _s(row, "brand")
+        legal = _s(row, "name")
+        fy = row.get("founded_year")
+        reg = _s(row, "region")
+        if reg and reg not in region_labels:
+            region_labels[reg] = reg
+
+        companies.append({
+            "id": idx + 1,
+            "n": brand or legal or f"Company {idx + 1}",
+            "l": legal,
+            "w": _clean_web(row.get("web")),
+            "m": muni,
+            "c": _s(row, "comarca"),
+            "p": _s(row, "provincia"),
+            "s": seg,
+            "sc": short_seg,
+            "cn": _s(row, "cnae_desc") or _s(row, "cnae"),
+            "y": int(fy) if pd.notna(fy) else None,
+            "sz": row["_scale"],
+            "st": _flag(row, "startup"),
+            "ex": _flag(row, "exporter"),
+            "rx": _flag(row, "reg_exporter"),
+            "fo": _flag(row, "is_foreign_sub"),
+            "fs": _flag(row, "foreign_sub"),
+            "out": _flag(row, "outside"),
+            "reg": reg,
+            "p19": 1 if (pd.notna(row.get("in2019")) and float(row.get("in2019")) == 1.0) else 0,
+            "nd": 1 if ("last_year" in work and pd.isna(row.get("last_year"))) else 0,
+            "lat": lat,
+            "lon": lon,
+        })
+
+    return {
+        "companies": companies,
+        "aggregates": _build_aggregates(work, args.min_group),
+        "geo": {"comarques": comarques_gj},
+        "meta": {
+            "min_group": args.min_group,
+            "ref_year": args.ref_year,
+            "default_basis": args.basis,
+            "segment_labels": segment_labels,
+            "region_labels": region_labels,
+        },
+    }
 
 
-@chart("Productivity: revenue per employee (k€)")
-def c_productivity(ctx):
-    df = ctx.df
-    need(df, "rev17", "rev22", "emp17", "emp22")
-    d = lfl(df, "rev17", "rev22", "emp17", "emp22")
-    g = by_segment(d, ["rev17", "rev22", "emp17", "emp22"], ctx.args.min_group)
-    fig = go.Figure()
-    fig.add_bar(x=g.index, y=g.rev17 / g.emp17, name="2017", marker_color=GREY)
-    fig.add_bar(x=g.index, y=g.rev22 / g.emp22, name="2022", marker_color=BLUE)
-    fig.update_layout(barmode="group", yaxis_title="k€ per employee")
-    return style(fig)
-
-
-@chart("Contribution to revenue growth by segment (M€)")
-def c_waterfall(ctx):
-    df = ctx.df
-    need(df, "rev17", "rev22")
-    g = by_segment(lfl(df, "rev17", "rev22"), ["rev17", "rev22"], ctx.args.min_group)
-    delta = ((g.rev22 - g.rev17) / 1000).sort_values(ascending=False)
-    fig = go.Figure(go.Waterfall(
-        x=list(delta.index) + ["Total"], y=list(delta.values) + [delta.sum()],
-        measure=["relative"] * len(delta) + ["total"],
-        increasing=dict(marker=dict(color=TEAL)), decreasing=dict(marker=dict(color="#d1495b")),
-        totals=dict(marker=dict(color=BLUE))))
-    return style(fig)
-
-
-@chart("Company size mix by segment (% of companies)")
-def c_size_mix(ctx):
-    df = ctx.df
-    need(df, "size")
-    ct = pd.crosstab(df.segment, df["size"])
-    ct = ct[ct.sum(axis=1) >= ctx.args.min_group]
-    pct = ct.div(ct.sum(axis=1), axis=0) * 100
-    fig = px.bar(pct.reset_index().melt("segment"), x="segment", y="value", color="size",
-                 labels={"value": "% of companies", "segment": ""},
-                 color_discrete_map={"SME": BLUE, "Large": "#e07a5f", "Other / n.a.": GREY})
-    return style(fig)
-
-
-@chart("Sectors (CNAE) by revenue 2022", wide=True)
-def c_treemap(ctx):
-    df = ctx.df
-    key = "cnae_desc" if "cnae_desc" in df and df.cnae_desc.notna().any() else "cnae"
-    need(df, key, "rev22")
-    d = df[df.rev22 > 0].copy()
-    d[key] = d[key].fillna("Unknown").astype(str)
-    cnt = d[key].value_counts()
-    small = cnt[cnt < ctx.args.min_group].index
-    top = d.groupby(key).rev22.sum().nlargest(25).index
-    d.loc[d[key].isin(small) | ~d[key].isin(top), key] = "Other"
-    g = d.groupby(key, as_index=False).rev22.sum()
-    fig = px.treemap(g, path=[px.Constant("All sectors"), key], values="rev22",
-                     color_discrete_sequence=PAL)
-    return style(fig, 460)
-
-
-@chart("Profile: exporters, foreign-owned, startups", new=False, wide=True)
-def c_donuts(ctx):
-    df = ctx.df
-    items = [(t, k) for t, k in [("Exporters", "exporter"), ("Regular exporters", "reg_exporter"),
-                                 ("Foreign-owned", "is_foreign_sub"),
-                                 ("Foreign subsidiaries", "foreign_sub"),
-                                 ("Startups", "startup")] if k in df and df[k].notna().any()]
-    if not items:
-        raise ValueError("no flag columns found")
-    cmap = {"Yes": TEAL, "No": GREY, "n/a": "#e9ecef"}
-    fig = make_subplots(rows=1, cols=len(items), subplot_titles=[t for t, _ in items],
-                        specs=[[{"type": "domain"}] * len(items)])
-    for i, (_, k) in enumerate(items, 1):
-        vc = df[k].map({1.0: "Yes", 0.0: "No"}).fillna("n/a").value_counts()
-        fig.add_trace(go.Pie(labels=vc.index, values=vc.values, hole=.55, sort=False,
-                             marker_colors=[cmap[x] for x in vc.index],
-                             showlegend=(i == 1)), 1, i)
-    return style(fig, 300)
-
-
-@chart("Company age (years)")
-def c_age(ctx):
-    need(ctx.df, "age")
-    fig = px.histogram(ctx.df[ctx.df.age >= 0], x="age", nbins=20,
-                       color_discrete_sequence=[BLUE], labels={"age": "Years since founding"})
-    return style(fig)
-
-
-@chart("Revenue vs employees (log-log), size = % Edutech")
-def c_scatter(ctx):
-    df = ctx.df
-    need(df, "rev22", "emp22")
-    d = df[(df.rev22 > 0) & (df.emp22 > 0)].copy()
-    d["edu"] = d["edutech"].fillna(0) + 5 if "edutech" in d else 10
-    fig = px.scatter(d, x="emp22", y="rev22", color="segment", size="edu", size_max=16,
-                     log_x=True, log_y=True, opacity=.7, color_discrete_sequence=PAL,
-                     labels={"emp22": "Employees 2022", "rev22": "Revenue 2022 (k€)"},
-                     hover_data={"edu": False})
-    return style(fig, 420)
-
-
-@chart("Revenue distribution by segment (log scale)")
-def c_box(ctx):
-    df = ctx.df
-    need(df, "rev22")
-    d = df[df.rev22 > 0]
-    d = d[d.groupby("segment").segment.transform("size") >= ctx.args.min_group]
-    fig = px.box(d, x="segment", y="rev22", log_y=True, color_discrete_sequence=[BLUE],
-                 labels={"rev22": "Revenue 2022 (k€)", "segment": ""})
-    return style(fig, 420)
-
-
-@chart("Geography: companies and revenue by comarca", new=False, wide=True,
-       note="Pass --comarca-geojson to also get a choropleth map.")
-def c_geo(ctx):
-    df, a = ctx.df, ctx.args
-    need(df, "comarca")
-    g = df.groupby("comarca").agg(companies=("comarca", "size"), rev22=("rev22", "sum"))
-    g = g[g.companies >= a.min_group]
-    figs = []
-    if a.comarca_geojson:
-        gj = json.load(open(a.comarca_geojson, encoding="utf-8"))
-        f = px.choropleth(g.reset_index(), geojson=gj, locations="comarca",
-                          featureidkey=a.geo_key, color="companies",
-                          color_continuous_scale="Blues")
-        f.update_geos(fitbounds="locations", visible=False)
-        figs.append(style(f, 480))
-    top = g.nlargest(15, "companies").sort_values("companies")
-    f = make_subplots(rows=1, cols=2, shared_yaxes=True,
-                      subplot_titles=("Companies", "Revenue 2022 (M€)"))
-    f.add_bar(y=top.index, x=top.companies, orientation="h", marker_color=BLUE,
-              showlegend=False, row=1, col=1)
-    f.add_bar(y=top.index, x=top.rev22 / 1000, orientation="h", marker_color=TEAL,
-              showlegend=False, row=1, col=2)
-    figs.append(style(f, 120 + 26 * len(top)))
-    return figs
-
-
-@chart("Province split (% of companies and of revenue)")
-def c_province(ctx):
-    df = ctx.df
-    need(df, "provincia")
-    g = df.groupby("provincia").agg(c=("provincia", "size"), r=("rev22", "sum"))
-    g = g[g.c >= ctx.args.min_group]
-    fig = go.Figure()
-    fig.add_bar(x=g.index, y=g.c / g.c.sum() * 100, name="% companies", marker_color=BLUE)
-    fig.add_bar(x=g.index, y=g.r / g.r.sum() * 100, name="% revenue", marker_color=TEAL)
-    fig.update_layout(barmode="group", yaxis_title="%")
-    return style(fig)
-
-
-@chart("Companies headquartered outside Catalonia: region of origin")
-def c_region(ctx):
-    df = ctx.df
-    need(df, "region")
-    d = df[df.outside == 1] if "outside" in df and (df.outside == 1).any() else df
-    vc = d.region.value_counts()
-    vc = vc[vc >= ctx.args.min_group]
-    if vc.empty:
-        raise ValueError(f"no region has >= {ctx.args.min_group} companies")
-    fig = px.bar(vc.sort_values(), orientation="h", color_discrete_sequence=[BLUE],
-                 labels={"value": "Companies", "index": ""})
-    fig.update_layout(showlegend=False)
-    return style(fig, 120 + 30 * len(vc))
-
-
-@chart("Intensity of presence in Catalonia (%)")
-def c_intensity(ctx):
-    need(ctx.df, "intensity")
-    fig = px.histogram(ctx.df, x="intensity", nbins=20, color_discrete_sequence=[TEAL],
-                       labels={"intensity": "Intensitat Catalunya (%)"})
-    return style(fig)
-
-
-@chart("Catalonia-based vs outside, by segment")
-def c_outside(ctx):
-    df = ctx.df
-    need(df, "outside")
-    d = df.assign(where=df.outside.map({1.0: "HQ outside Catalonia", 0.0: "HQ in Catalonia"}))
-    ct = pd.crosstab(d.segment, d["where"])
-    ct = ct[ct.sum(axis=1) >= ctx.args.min_group]
-    fig = px.bar(ct.reset_index().melt("segment"), x="segment", y="value", color="where",
-                 barmode="stack", labels={"value": "Companies", "segment": ""},
-                 color_discrete_map={"HQ in Catalonia": BLUE, "HQ outside Catalonia": "#e07a5f"})
-    return style(fig)
-
-
-@chart("Panel change vs 2019 list: continuing vs new, by segment")
-def c_panel(ctx):
-    df = ctx.df
-    need(df, "in2019")
-    d = df.assign(st=df.in2019.map({1.0: "Continuing", 0.0: "New"}))
-    ct = pd.crosstab(d.segment, d.st)
-    ct = ct[ct.sum(axis=1) >= ctx.args.min_group]
-    fig = px.bar(ct.reset_index().melt("segment"), x="segment", y="value", color="st",
-                 barmode="stack", labels={"value": "Companies", "segment": ""},
-                 color_discrete_map={"Continuing": BLUE, "New": TEAL})
-    return style(fig)
-
-
-# --------------------------------------------------------------------------
-# 5. KPI cards + HTML assembly
-# --------------------------------------------------------------------------
-def kpis(df):
-    def share(k):
-        if k not in df:
-            return "n/a"
-        s = df[k].dropna()
-        if not len(s):
-            return "n/a"
-        if not (s == 0).any():
-            return f"{(df[k] == 1).mean() * 100:.1f}%"
-        return f"{s.mean() * 100:.1f}%"
-
-    def growth(a, b):
-        d = lfl(df, a, b)
-        return f"{(d[b].sum() / d[a].sum() - 1) * 100:+.0f}%" if len(d) else "n/a"
-
-    cards = [("Companies", f"{len(df):,}"),
-             ("Revenue 2022", f"{df.rev22.sum() / 1000:,.0f} M€"),
-             ("Employees 2022", f"{df.emp22.sum():,.0f}"),
-             ("Revenue vs 2017*", growth("rev17", "rev22")),
-             ("Employees vs 2017*", growth("emp17", "emp22")),
-             ("Startups", share("startup")), ("SMEs", share("pime")),
-             ("Large companies", share("large")), ("Exporters", share("exporter")),
-             ("Regular exporters", share("reg_exporter")),
-             ("Foreign-owned", share("is_foreign_sub")),
-             ("Founded 10+ yrs ago", share("over10"))]
-    return cards
-
-
-CSS = """
-:root{--bg:#f5f6f8;--card:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--acc:#3b6ea5}
-@media(prefers-color-scheme:dark){:root{--bg:#111827;--card:#1f2937;--ink:#f3f4f6;--muted:#9ca3af;--line:#374151}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,sans-serif}
-header{padding:24px 32px 8px}h1{margin:0;font-size:24px}header p{color:var(--muted);margin:4px 0 0}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;padding:16px 32px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.kpi b{display:block;font-size:22px}.kpi span{color:var(--muted);font-size:12px}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:8px 32px 32px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
-.card.wide{grid-column:1/-1}.card h2{font-size:15px;margin:4px 0 0}
-.badge{font-size:10px;background:var(--acc);color:#fff;border-radius:8px;padding:2px 7px;margin-left:8px;vertical-align:middle}
-.note{color:var(--muted);font-size:12px;margin:2px 0 0}footer{padding:0 32px 32px;color:var(--muted);font-size:12px}
-@media(max-width:900px){.grid{grid-template-columns:1fr}}
-"""
-
-
-def build_html(df, args) -> str:
-    esc = _html.escape
-    kp = "".join(f'<div class="kpi"><b>{esc(v)}</b><span>{esc(k)}</span></div>'
-                 for k, v in kpis(df))
-    cards, skipped = [], []
-    first = True
-    for title, new, wide, note, fn in CHARTS:
-        try:
-            figs = fn(SimpleNamespace(df=df, args=args))
-            figs = figs if isinstance(figs, list) else [figs]
-            body = ""
-            for f in figs:
-                body += f.to_html(full_html=False, include_plotlyjs=False,
-                                  config={"displaylogo": False})
-        except Exception as e:  # keep going; report at the end
-            skipped.append(f"{title}: {e}")
-            continue
-        badge = '<span class="badge">NEW</span>' if new else ""
-        n = f'<p class="note">{esc(note)}</p>' if note else ""
-        cards.append(f'<section class="card{" wide" if wide else ""}">'
-                     f"<h2>{esc(title)}{badge}</h2>{n}{body}</section>")
-    if skipped:
-        print("[warn] skipped charts:\n  - " + "\n  - ".join(skipped))
-    js = (f"<script>{get_plotlyjs()}</script>" if args.offline else
-          f'<script src="https://cdn.plot.ly/plotly-{get_plotlyjs_version()}.min.js"></script>')
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Edtech sector dashboard</title>{js}<style>{CSS}</style></head><body>
-<header><h1>Edtech sector dashboard</h1>
-<p>{len(df):,} companies · metrics basis: {args.basis} · groups with fewer than {args.min_group} companies are hidden</p></header>
-<div class="kpis">{kp}</div><div class="grid">{''.join(cards)}</div>
-<footer>* Like-for-like: only companies founded by 2017 with positive data in both 2017 and 2022 (note: source file backfills/imputes 'n.d.' records). Revenue in thousands of EUR in the source, shown here in M€ where stated.
-No company names, tax IDs, websites, sources or postal codes are used.</footer></body></html>"""
+def build_html(df: pd.DataFrame, args) -> str:
+    tpl_path = Path(__file__).resolve().parent / "explorer_template.html"
+    tpl = tpl_path.read_text(encoding="utf-8")
+    payload = _build_explorer_payload(df, args)
+    payload_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    badge = f"{len(df):,} Companies · Catalonia"
+    return (
+        tpl.replace("__SUBTITLE_BADGE__", badge)
+           .replace("__MIN_GROUP__", str(args.min_group))
+           .replace("/*__DATA_JSON__*/", payload_json)
+    )
 
 
 # --------------------------------------------------------------------------
