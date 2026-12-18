@@ -380,20 +380,94 @@ def _agg_stats(sub: pd.DataFrame, basis_suffix: str) -> dict:
     }
 
 
+def _flag_mask(df: pd.DataFrame, fk: str) -> pd.Series:
+    if fk == "st" and "startup" in df:
+        return pd.to_numeric(df["startup"], errors="coerce").eq(1.0)
+    if fk == "ex" and "exporter" in df:
+        return pd.to_numeric(df["exporter"], errors="coerce").eq(1.0)
+    if fk == "fo" and "is_foreign_sub" in df:
+        return pd.to_numeric(df["is_foreign_sub"], errors="coerce").eq(1.0)
+    if fk == "out" and "outside" in df:
+        return pd.to_numeric(df["outside"], errors="coerce").eq(1.0)
+    if fk == "p19_new" and "in2019" in df:
+        return ~pd.to_numeric(df["in2019"], errors="coerce").eq(1.0)
+    return pd.Series(False, index=df.index)
+
+
+_UI_FLAGS = ("st", "ex", "fo", "out", "p19_new")
+
+
 def _build_aggregates(df: pd.DataFrame, min_group: int) -> dict:
+    def _group1d(sub_df: pd.DataFrame, col: str, suffix: str) -> dict:
+        d = {}
+        if col in sub_df:
+            for val, grp in sub_df.groupby(col, dropna=True):
+                k = str(val).strip()
+                if k and len(grp) >= min_group:
+                    d[k] = _agg_stats(grp, suffix)
+        return d
+
+    def _group2d(sub_df: pd.DataFrame, col1: str, col2: str, suffix: str) -> dict:
+        d = {}
+        if col1 in sub_df and col2 in sub_df:
+            for (v1, v2), grp in sub_df.groupby([col1, col2], dropna=True):
+                k1, k2 = str(v1).strip(), str(v2).strip()
+                if k1 and k2 and len(grp) >= min_group:
+                    d[f"{k1}|{k2}"] = _agg_stats(grp, suffix)
+        return d
+
     out = {}
     for basis_name, suffix in (("adjusted", "a"), ("total", "t")):
         out[basis_name] = {}
         for nd_key, sub_all in (("all", df), ("no_nd", df[df["last_year"].notna()] if "last_year" in df else df)):
-            dims = {"overall": _agg_stats(sub_all, suffix)}
+            flag_masks = {fk: _flag_mask(sub_all, fk) for fk in _UI_FLAGS}
+
+            flags_1d = {}
+            for fk, m in flag_masks.items():
+                grp = sub_all[m]
+                if len(grp) >= min_group:
+                    flags_1d[fk] = _agg_stats(grp, suffix)
+
+            pairs = {
+                "segment|scale": _group2d(sub_all, "segment", "_scale", suffix),
+                "comarca|segment": _group2d(sub_all, "comarca", "segment", suffix),
+                "comarca|scale": _group2d(sub_all, "comarca", "_scale", suffix),
+                "provincia|segment": _group2d(sub_all, "provincia", "segment", suffix),
+                "provincia|scale": _group2d(sub_all, "provincia", "_scale", suffix),
+            }
+
             for dim_key, col in (("segment", "segment"), ("comarca", "comarca"),
                                  ("provincia", "provincia"), ("scale", "_scale")):
-                d = {}
+                pf = {}
                 if col in sub_all:
-                    for val, grp in sub_all.groupby(col, dropna=True):
-                        if len(grp) >= min_group:
-                            d[str(val)] = _agg_stats(grp, suffix)
-                dims[dim_key] = d
+                    for fk, m in flag_masks.items():
+                        sub_f = sub_all[m]
+                        if not len(sub_f):
+                            continue
+                        for val, grp in sub_f.groupby(col, dropna=True):
+                            k = str(val).strip()
+                            if k and len(grp) >= min_group:
+                                pf[f"{k}|{fk}"] = _agg_stats(grp, suffix)
+                pairs[f"{dim_key}|flag"] = pf
+
+            ff = {}
+            for i, f1 in enumerate(_UI_FLAGS):
+                for f2 in _UI_FLAGS[i + 1:]:
+                    grp = sub_all[flag_masks[f1] & flag_masks[f2]]
+                    if len(grp) >= min_group:
+                        ff[f"{f1}|{f2}"] = _agg_stats(grp, suffix)
+            pairs["flag|flag"] = ff
+
+            dims = {
+                "overall": _agg_stats(sub_all, suffix),
+                "segment": _group1d(sub_all, "segment", suffix),
+                "comarca": _group1d(sub_all, "comarca", suffix),
+                "provincia": _group1d(sub_all, "provincia", suffix),
+                "scale": _group1d(sub_all, "_scale", suffix),
+                "origin": _group1d(sub_all, "region", suffix),
+                "flag": flags_1d,
+                "pairs": pairs,
+            }
             out[basis_name][nd_key] = dims
     return out
 

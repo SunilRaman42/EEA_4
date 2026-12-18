@@ -30,7 +30,7 @@
       --accent: #D55E00;
     }
     *, *::before, *::after { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
     a { color: var(--brand); text-decoration: none; }
     a:hover { text-decoration: underline; }
     button, select, input { font-family: inherit; }
@@ -78,10 +78,13 @@
 
     /* KPI Strip */
     .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-    .kpi-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); }
+    .kpi-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); transition: border-color .15s, background .15s; }
+    .kpi-card.is-profile { background: #f8fafc; border-color: #cbd5e1; }
     .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
     .kpi-val { font-size: 24px; font-weight: 700; color: var(--ink); margin-top: 4px; letter-spacing: -0.02em; }
     .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .kpi-mode-note { display: none; font-size: 11.5px; color: #475569; margin: -6px 0 0; padding: 0 4px; }
+    .kpi-mode-note.visible { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
     /* Cards */
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); }
@@ -164,8 +167,9 @@
     .has-tip { text-decoration: underline dotted #94a3b8; text-underline-offset: 2px; }
     .url-warn { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; vertical-align: middle; }
     .url-warn.broken { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+    .loc-approx { font-size: 10.5px; color: #94a3b8; font-weight: 500; white-space: nowrap; cursor: help; }
     .seg-toggle button:disabled { pointer-events: none; }
-    .app-tooltip { position: fixed; z-index: 9999; pointer-events: none; max-width: 280px; padding: 7px 10px; border-radius: 8px; background: rgba(15, 23, 42, 0.96); color: #f8fafc; font-size: 11.5px; font-weight: 500; line-height: 1.4; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28); opacity: 0; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease; visibility: hidden; }
+    .app-tooltip { position: fixed; z-index: 9999; pointer-events: none; max-width: min(280px, calc(100vw - 16px)); padding: 7px 10px; border-radius: 8px; background: rgba(15, 23, 42, 0.96); color: #f8fafc; font-size: 11.5px; font-weight: 500; line-height: 1.4; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28); opacity: 0; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease; visibility: hidden; }
     .app-tooltip.visible { opacity: 1; transform: translateY(0); visibility: visible; }
     .drawer-content { padding: 0 18px; display: flex; flex-direction: column; gap: 12px; }
     .drawer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -191,14 +195,74 @@
 
     .site-footer { text-align: center; padding: 16px 20px 28px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: #fff; }
 
+    .card > *, .charts-grid > *, .kpi-grid > *, .intel-grid > * { min-width: 0; }
+    .leaflet-popup-content { max-width: min(260px, 76vw); margin: 11px 13px; }
+    .pager { flex-wrap: wrap; gap: 8px; }
+
     @media (max-width: 960px) {
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .intel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .charts-grid { grid-template-columns: 1fr; }
+      .chart-box { height: 300px; }
+      #map { height: 420px; }
+    }
+    @media (max-width: 768px) {
+      .site-header { position: static; }
+      .container { padding: 0 14px; }
+      .header-inner { gap: 10px; padding: 12px 0; }
+      .title-row h1 { font-size: 17px; }
+      .subtitle { font-size: 11.5px; }
+      .header-controls { width: 100%; gap: 8px; }
+      select.select-input { flex: 1 1 160px; max-width: none; min-width: 0; }
+      main { padding: 12px 0 28px; gap: 12px; }
+      .card { padding: 13px 14px; }
+      .card-head { gap: 8px; margin-bottom: 10px; }
+      .card-head h2 { font-size: 15px; }
+      .tab-btns { width: 100%; display: flex; flex-wrap: wrap; }
+      .tab-btn { flex: 1 1 auto; text-align: center; font-size: 12px; padding: 7px 10px; }
+      .search-input { width: 100%; }
+    }
+    @media (max-width: 640px) {
+      .table-wrap { overflow-x: visible; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      thead { display: none; }
+      tbody tr { padding: 11px 2px; border-bottom: 1px solid var(--line); }
+      tbody tr:last-child { border-bottom: 0; }
+      tbody td { padding: 2px 0; max-width: none !important; }
+      tbody td:nth-child(2) { margin-top: 3px; font-size: 12px; }
+      tbody td:nth-child(3) { margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      tbody td:nth-child(3) > div { margin-top: 0 !important; }
+      tbody td:nth-child(4) { margin-top: 4px; font-size: 12px; }
+      tbody td:nth-child(4) > div:last-child { white-space: normal !important; }
+      tbody td[colspan] { padding: 20px 8px !important; text-align: center; }
     }
     @media (max-width: 560px) {
-      .kpi-grid, .intel-grid { grid-template-columns: 1fr; }
-      #map { height: 380px; }
+      .container { padding: 0 10px; }
+      .quick-bar { padding: 9px 10px; gap: 8px; }
+      .chip-btn { font-size: 11.5px; padding: 5px 9px; }
+      .kpi-grid { gap: 8px; }
+      .kpi-card { padding: 11px 12px; }
+      .kpi-label { font-size: 10px; }
+      .kpi-val { font-size: 20px; }
+      .kpi-sub { font-size: 10.5px; }
+      .intel-grid { grid-template-columns: 1fr; padding: 10px 12px; gap: 8px; }
+      .card { padding: 12px; border-radius: 10px; }
+      .seg-toggle { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .seg-toggle button { font-size: 11.5px; padding: 5px 8px; }
+      #map { height: 320px; }
+      .legend-bar { padding: 8px 10px; gap: 8px; font-size: 11px; }
+      .legend-items { gap: 8px; }
+      .chart-box { height: 280px; }
+      .drawer-head { padding: 12px 14px; }
+      .drawer-hero { padding: 14px 16px; }
+      .drawer-hero h3 { font-size: 17px; }
+      .drawer-content { padding: 0 14px; gap: 10px; }
+      .d-kpi { padding: 9px 10px; }
+      .d-kpi b { font-size: 15px; }
+      .site-footer { padding: 14px 12px 22px; font-size: 11px; }
+    }
+    @media (max-width: 380px) {
+      .kpi-grid, .drawer-kpis, .drawer-meta-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -255,22 +319,23 @@
         <div class="kpi-val" id="kpiCompanies">—</div>
         <div class="kpi-sub" id="kpiCompaniesSub">—</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label"><span class="has-tip" data-tip="Pre-aggregated 2022 turnover (shown only for single-dimension slices with ≥ __MIN_GROUP__ firms to prevent individual revenue inference)">Turnover 2022 (Agg.)</span></div>
+      <div class="kpi-card" id="kpiCard2">
+        <div class="kpi-label"><span id="kpiLabel2" class="has-tip" data-tip="Pre-aggregated 2022 turnover (shown for pre-computed slices with ≥ __MIN_GROUP__ firms to prevent individual revenue inference)">Turnover 2022 (Agg.)</span></div>
         <div class="kpi-val" id="kpiTurnover">—</div>
         <div class="kpi-sub" id="kpiTurnoverSub">—</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label"><span class="has-tip" data-tip="Pre-aggregated 2022 headcount (shown only for single-dimension slices with ≥ __MIN_GROUP__ firms to protect company privacy)">Jobs 2022 (Agg.)</span></div>
+      <div class="kpi-card" id="kpiCard3">
+        <div class="kpi-label"><span id="kpiLabel3" class="has-tip" data-tip="Pre-aggregated 2022 headcount (shown for pre-computed slices with ≥ __MIN_GROUP__ firms to protect company privacy)">Jobs 2022 (Agg.)</span></div>
         <div class="kpi-val" id="kpiJobs">—</div>
         <div class="kpi-sub" id="kpiJobsSub">—</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label"><span class="has-tip" data-tip="Like-for-like 2017→2022 growth across firms founded ≤ 2017 with positive 2017 &amp; 2022 data">2017 → 2022 Growth*</span></div>
+      <div class="kpi-card" id="kpiCard4">
+        <div class="kpi-label"><span id="kpiLabel4" class="has-tip" data-tip="Like-for-like 2017→2022 growth across firms founded ≤ 2017 with positive 2017 &amp; 2022 data">2017 → 2022 Growth*</span></div>
         <div class="kpi-val" id="kpiGrowth">—</div>
         <div class="kpi-sub" id="kpiGrowthSub">Founded ≤ 2017</div>
       </div>
     </section>
+    <p id="kpiModeNote" class="kpi-mode-note" role="status"></p>
 
     <!-- Geospatial Explorer -->
     <section class="card">
@@ -520,6 +585,16 @@
 
     // Helpers
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const shortTick = (val, maxLen = 19) => {
+      const s = Array.isArray(val) ? val.join(' ') : String(val ?? '');
+      return (window.innerWidth <= 560 && s.length > maxLen) ? s.slice(0, maxLen - 1).trimEnd() + '…' : s;
+    };
+    const hBarYScale = (maxLen = 19) => ({
+      ticks: {
+        font: () => ({ size: window.innerWidth <= 560 ? 10.5 : 11.5 }),
+        callback: function (value) { return shortTick(this.getLabelForValue(value), maxLen); }
+      }
+    });
     const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
     const fmtM = (kEur) => {
       const m = kEur / 1000;
@@ -550,18 +625,82 @@
       });
     }
 
-    function getCurrentAggregate() {
+    const FLAG_ORDER = ['st', 'ex', 'fo', 'out', 'p19_new'];
+
+    function getActiveFlags() {
+      return FLAG_ORDER.filter(fk => state.flags[fk]);
+    }
+
+    function getActiveCube() {
       const ndKey = state.excludeNd ? 'no_nd' : 'all';
-      const cube = aggregates[state.basis][ndKey];
-      const noFlagsOrSearch = !state.origin && !state.search && !Object.values(state.flags).some(Boolean);
-      if (!noFlagsOrSearch) return null;
-      const activeDims = [state.segment ? 'segment' : '', state.comarca ? 'comarca' : '', state.provincia ? 'provincia' : '', state.scale ? 'scale' : ''].filter(Boolean);
-      if (activeDims.length === 0) return cube.overall;
+      return aggregates[state.basis][ndKey];
+    }
+
+    function lookupAggregate(cube, { segment = '', comarca = '', provincia = '', scale = '', origin = '', flags = [], search = '' }) {
+      if (search.trim()) return null;
+      const pairs = cube.pairs || {};
+      const activeDims = [];
+      if (segment) activeDims.push(['segment', segment]);
+      if (comarca) activeDims.push(['comarca', comarca]);
+      if (provincia) activeDims.push(['provincia', provincia]);
+      if (scale) activeDims.push(['scale', scale]);
+
+      if (origin) {
+        if (activeDims.length === 0 && flags.length === 0) {
+          return (cube.origin && cube.origin[origin]) || { suppressed: true };
+        }
+        return null;
+      }
+
+      if (activeDims.length === 0) {
+        if (flags.length === 0) return cube.overall;
+        if (flags.length === 1) return (cube.flag && cube.flag[flags[0]]) || { suppressed: true };
+        if (flags.length === 2) {
+          const map = pairs['flag|flag'];
+          return (map && map[`${flags[0]}|${flags[1]}`]) || { suppressed: true };
+        }
+        return null;
+      }
+
       if (activeDims.length === 1) {
-        const dim = activeDims[0];
-        return cube[dim][state[dim]] || { suppressed: true };
+        const [dim, val] = activeDims[0];
+        if (flags.length === 0) return (cube[dim] && cube[dim][val]) || { suppressed: true };
+        if (flags.length === 1) {
+          const map = pairs[`${dim}|flag`];
+          return (map && map[`${val}|${flags[0]}`]) || { suppressed: true };
+        }
+        return null;
+      }
+
+      if (activeDims.length === 2 && flags.length === 0) {
+        const byName = Object.fromEntries(activeDims);
+        const order = [
+          ['segment', 'scale', 'segment|scale'],
+          ['comarca', 'segment', 'comarca|segment'],
+          ['comarca', 'scale', 'comarca|scale'],
+          ['provincia', 'segment', 'provincia|segment'],
+          ['provincia', 'scale', 'provincia|scale'],
+        ];
+        for (const [d1, d2, pk] of order) {
+          if (byName[d1] && byName[d2]) {
+            const map = pairs[pk];
+            return (map && map[`${byName[d1]}|${byName[d2]}`]) || { suppressed: true };
+          }
+        }
       }
       return null;
+    }
+
+    function getCurrentAggregate() {
+      return lookupAggregate(getActiveCube(), {
+        segment: state.segment,
+        comarca: state.comarca,
+        provincia: state.provincia,
+        scale: state.scale,
+        origin: state.origin,
+        flags: getActiveFlags(),
+        search: state.search,
+      });
     }
 
     // ── Leaflet Map Setup (100% open-source OSM HOT + embedded ICGC GeoJSON) ─
@@ -627,18 +766,30 @@
 
     function buildPinPopupHtml(d, opts = {}) {
       const webLink = d.w ? `<a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;">Website ↗</a>${webStatusBadge(d)} &bull; ` : '';
-      const clearLink = opts.showClear ? ` &bull; <button onclick="window.__clearSpotlight()" style="border:0;background:none;color:#64748b;font-weight:600;font-size:11px;cursor:pointer;padding:0;">Clear pin</button>` : '';
-      const noteHtml = opts.note ? `<div style="font-size:10.5px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:4px 7px;margin-bottom:7px;">${esc(opts.note)}</div>` : '';
+      const clearLink = opts.showClear ? ` &bull; <button onclick="window.__clearSpotlight()" style="border:0;background:none;color:#64748b;font-weight:600;font-size:11px;cursor:pointer;padding:0;" data-tip="Remove this pulsing highlight ring from the map">Clear highlight</button>` : '';
+      const place = [d.m, d.c].filter(Boolean).map(esc).join(', ');
+      const isDistrict = d.lp === 'district';
+      const sameLocCount = opts.sameLocCount || 1;
+      const locLabel = isDistrict ? '≈ district' : '≈ municipality';
+      const locTip = isDistrict
+        ? (sameLocCount > 1
+            ? `Approx. postal district centroid (${fmtInt(sameLocCount)} matching firms share this pin)`
+            : 'Approx. postal district centroid (exact street address not shown)')
+        : (sameLocCount > 1
+            ? `Approx. municipality centroid (${fmtInt(sameLocCount)} matching firms share this pin)`
+            : 'Approx. municipality centroid (exact street address not shown)');
+      const locBadge = d.lat != null
+        ? `${place ? ' &middot; ' : ''}<span class="loc-approx has-tip" data-tip="${esc(locTip)}">${locLabel}</span>`
+        : '';
       return `
         <div style="min-width:200px;">
           <div style="font-weight:700;font-size:13px;color:#0f172a;">${esc(d.n)}</div>
-          <div style="font-size:11px;color:#64748b;margin:2px 0 6px;">${esc(d.m)}, ${esc(d.c)}</div>
+          <div style="font-size:11px;color:#64748b;margin:2px 0 6px;">${place}${locBadge}</div>
           <div style="font-size:11px;margin-bottom:6px;">
             <span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#f1f5f9;font-weight:600;">${esc(d.sz)}</span>
             ${d.st ? '<span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#eff6ff;color:#0072B2;font-weight:600;margin-left:4px;">Startup</span>' : ''}
           </div>
           <div style="font-size:11px;color:#334155;margin-bottom:7px;">${esc(d.sc)}</div>
-          ${noteHtml}
           <div>${webLink}<button onclick="window.__openDrawer(${d.id})" style="border:0;background:none;color:#0072B2;font-weight:700;font-size:11px;cursor:pointer;padding:0;">View Profile →</button>${clearLink}</div>
         </div>
       `;
@@ -656,15 +807,6 @@
       spotlightCompanyId = d.id;
 
       const sameLocCount = getFiltered().filter(x => x.lat === d.lat && x.lon === d.lon).length;
-      const muniLabel = d.m || 'municipality';
-      const isDistrict = d.lp === 'district';
-      const approxNote = isDistrict
-        ? (sameLocCount > 1
-            ? `Approx. postal district (${fmtInt(sameLocCount)} firms in this district of ${muniLabel})`
-            : `Approx. postal district (${muniLabel})`)
-        : (sameLocCount > 1
-            ? `Approx. municipality centroid (${fmtInt(sameLocCount)} firms in ${muniLabel})`
-            : `Approx. municipality centroid (${muniLabel})`);
 
       const color = SCALE_COLORS[d.sz] || '#0072B2';
       const pinIcon = L.divIcon({
@@ -679,7 +821,7 @@
         icon: pinIcon,
         zIndexOffset: 1000
       });
-      spotlightMarker.bindPopup(buildPinPopupHtml(d, { note: approxNote, showClear: true }), { maxWidth: 260 });
+      spotlightMarker.bindPopup(buildPinPopupHtml(d, { sameLocCount, showClear: true }), { maxWidth: 260 });
       spotlightLayer.addLayer(spotlightMarker);
 
       map.setView([d.lat, d.lon], 13, { animate: false });
@@ -712,6 +854,12 @@
         document.getElementById('pinLegend').classList.remove('hidden');
         document.getElementById('choroLegend').classList.add('hidden');
         clusterGroup.clearLayers();
+        const locCounts = new Map();
+        for (const d of filtered) {
+          if (d.lat == null || d.lon == null) continue;
+          const k = `${d.lat},${d.lon}`;
+          locCounts.set(k, (locCounts.get(k) || 0) + 1);
+        }
         const markers = [];
         for (const d of filtered) {
           if (d.lat == null || d.lon == null) continue;
@@ -724,7 +872,7 @@
             fillOpacity: 0.92,
             companyScale: d.sz
           });
-          marker.bindPopup(buildPinPopupHtml(d));
+          marker.bindPopup(buildPinPopupHtml(d, { sameLocCount: locCounts.get(`${d.lat},${d.lon}`) || 1 }));
           markers.push(marker);
         }
         clusterGroup.addLayers(markers);
@@ -752,8 +900,16 @@
           onEachFeature: function (feat, layer) {
             const name = feat.properties.name;
             const n = comCounts[name] || 0;
-            const agg = (!state.segment && !state.scale && !state.origin && !state.search && !Object.values(state.flags).some(Boolean)) ? cubeCom[name] : null;
-            const econ = agg ? `<br>Turnover: <b>${fmtM(agg.rev22)}</b> · Jobs: <b>${fmtInt(agg.emp22)}</b>` : '';
+            const agg = lookupAggregate(getActiveCube(), {
+              segment: state.segment,
+              comarca: name,
+              provincia: state.provincia,
+              scale: state.scale,
+              origin: state.origin,
+              flags: getActiveFlags(),
+              search: state.search,
+            });
+            const econ = (agg && !agg.suppressed) ? `<br>Turnover: <b>${fmtM(agg.rev22)}</b> · Jobs: <b>${fmtInt(agg.emp22)}</b>` : '';
             layer.bindTooltip(`<b>${esc(name)}</b><br>${fmtInt(n)} companies${econ}`, { sticky: true });
             layer.on('click', () => {
               state.comarca = (state.comarca === name) ? '' : name;
@@ -802,10 +958,17 @@
       document.getElementById('intelName').textContent = state.comarca;
       document.getElementById('intelCountBadge').textContent = `${fmtInt(rows.length)} companies`;
 
-      const cubeCom = aggregates[state.basis][state.excludeNd ? 'no_nd' : 'all'].comarca;
-      const agg = (!state.segment && !state.scale && !state.origin && !state.search && !Object.values(state.flags).some(Boolean)) ? cubeCom[state.comarca] : null;
+      const agg = lookupAggregate(getActiveCube(), {
+        segment: state.segment,
+        comarca: state.comarca,
+        provincia: state.provincia,
+        scale: state.scale,
+        origin: state.origin,
+        flags: getActiveFlags(),
+        search: state.search,
+      });
       const econBadge = document.getElementById('intelEconBadge');
-      if (agg) {
+      if (agg && !agg.suppressed) {
         econBadge.textContent = `${fmtM(agg.rev22)} · ${fmtInt(agg.emp22)} jobs`;
         econBadge.classList.remove('hidden');
       } else {
@@ -889,6 +1052,7 @@
             responsive: true,
             maintainAspectRatio: false,
             animation: { duration: 180 },
+            scales: { y: hBarYScale(18) },
             plugins: { legend: { display: false } },
             onClick: (_, els) => {
               if (!els.length) return;
@@ -979,9 +1143,21 @@
 
       // 3. Segments & Growth charts
       if (state.activeTab === 'segments') {
-        const ndKey = state.excludeNd ? 'no_nd' : 'all';
-        const cubeSeg = aggregates[state.basis][ndKey].segment;
-        const canAggSeg = !state.comarca && !state.provincia && !state.scale && !state.origin && !state.search && !Object.values(state.flags).some(Boolean);
+        const activeCube = getActiveCube();
+        const activeFlags = getActiveFlags();
+        const otherDimCount = [state.comarca, state.provincia, state.scale].filter(Boolean).length;
+        const canAggSeg = !state.origin && !state.search && (otherDimCount + activeFlags.length <= 1);
+        const getSegAgg = (full) => {
+          if (!canAggSeg) return null;
+          const res = lookupAggregate(activeCube, {
+            segment: full,
+            comarca: state.comarca,
+            provincia: state.provincia,
+            scale: state.scale,
+            flags: activeFlags,
+          });
+          return (res && !res.suppressed) ? res : null;
+        };
         const btnSegRev = document.getElementById('btnSegRev');
         const btnSegEmp = document.getElementById('btnSegEmp');
         const segToggleWrap = document.getElementById('segMetricToggle');
@@ -990,7 +1166,7 @@
         if (canAggSeg) {
           segToggleWrap.removeAttribute('data-tip');
         } else {
-          segToggleWrap.setAttribute('data-tip', 'Turnover & Jobs by segment require clearing Comarca, Scale, Origin, Search & Profile filters');
+          segToggleWrap.setAttribute('data-tip', 'Turnover & Jobs by segment support at most one extra filter (Comarca, Scale, or a single Profile chip) and no Search/Origin');
         }
         if (!canAggSeg && state.segMetric !== 'count') state.segMetric = 'count';
         document.getElementById('btnSegCount').classList.toggle('active', state.segMetric === 'count');
@@ -1002,7 +1178,7 @@
         for (const d of segBase) segCounts[d.s] = (segCounts[d.s] || 0) + 1;
         segCurrentRows = Object.keys(meta.segment_labels).map(full => {
           const cnt = segCounts[full] || 0;
-          const agg = cubeSeg[full];
+          const agg = getSegAgg(full);
           const val = state.segMetric === 'count' ? cnt : (agg ? (state.segMetric === 'rev' ? +(agg.rev22 / 1000).toFixed(1) : Math.round(agg.emp22)) : 0);
           return { full, shortLbl: meta.segment_labels[full], cnt, val };
         }).filter(r => r.cnt >= MIN_GROUP || r.full === state.segment).sort((a, b) => b.val - a.val);
@@ -1021,6 +1197,7 @@
               responsive: true,
               maintainAspectRatio: false,
               animation: { duration: 180 },
+              scales: { y: hBarYScale(19) },
               plugins: { legend: { display: false } },
               onClick: (_, els) => {
                 if (!els.length) return;
@@ -1043,8 +1220,10 @@
         }
 
         // 4. Growth 2017 -> 2022 by Segment (keeps all segments; highlights selected)
-        growthCurrentRows = Object.entries(cubeSeg)
-          .filter(([, v]) => v.lfl_n >= MIN_GROUP)
+        const growthSource = canAggSeg
+          ? Object.keys(meta.segment_labels).map(full => [full, getSegAgg(full)]).filter(([, v]) => v && v.lfl_n >= MIN_GROUP)
+          : Object.entries(activeCube.segment).filter(([, v]) => v.lfl_n >= MIN_GROUP);
+        growthCurrentRows = growthSource
           .map(([full, v]) => ({
             full,
             shortLbl: meta.segment_labels[full] || full,
@@ -1070,6 +1249,7 @@
               responsive: true,
               maintainAspectRatio: false,
               animation: { duration: 180 },
+              scales: { y: hBarYScale(19) },
               plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
               onClick: (_, els) => {
                 if (!els.length) return;
@@ -1101,7 +1281,26 @@
       document.getElementById('kpiCompaniesSub').textContent = `${(filtered.length / totalN * 100).toFixed(1)}% of ${fmtInt(totalN)} sector companies`;
 
       const agg = getCurrentAggregate();
+      const kpiCards = [
+        document.getElementById('kpiCard2'),
+        document.getElementById('kpiCard3'),
+        document.getElementById('kpiCard4'),
+      ];
+      const lbl2 = document.getElementById('kpiLabel2');
+      const lbl3 = document.getElementById('kpiLabel3');
+      const lbl4 = document.getElementById('kpiLabel4');
+      const modeNote = document.getElementById('kpiModeNote');
+
       if (agg && !agg.suppressed) {
+        kpiCards.forEach(c => c.classList.remove('is-profile'));
+        modeNote.classList.remove('visible');
+        lbl2.textContent = 'Turnover 2022 (Agg.)';
+        lbl2.setAttribute('data-tip', `Pre-aggregated 2022 turnover (shown for pre-computed slices with ≥ ${MIN_GROUP} firms to prevent individual revenue inference)`);
+        lbl3.textContent = 'Jobs 2022 (Agg.)';
+        lbl3.setAttribute('data-tip', `Pre-aggregated 2022 headcount (shown for pre-computed slices with ≥ ${MIN_GROUP} firms to protect company privacy)`);
+        lbl4.textContent = '2017 → 2022 Growth*';
+        lbl4.setAttribute('data-tip', 'Like-for-like 2017→2022 growth across firms founded ≤ 2017 with positive 2017 & 2022 data');
+
         document.getElementById('kpiTurnover').textContent = fmtM(agg.rev22);
         document.getElementById('kpiTurnoverSub').textContent = `${state.basis === 'adjusted' ? 'Catalonia EdTech adjusted' : 'Company-wide total'}`;
         document.getElementById('kpiJobs').textContent = fmtInt(agg.emp22);
@@ -1116,14 +1315,82 @@
           document.getElementById('kpiGrowthSub').textContent = 'Group < ' + MIN_GROUP + ' firms';
         }
       } else {
-        const msg = agg && agg.suppressed ? `Hidden (< ${MIN_GROUP} firms)` : 'Aggregate only';
-        const sub = agg && agg.suppressed ? 'Privacy threshold' : 'Clear sub-filters for aggregate';
-        document.getElementById('kpiTurnover').textContent = msg;
-        document.getElementById('kpiTurnoverSub').textContent = sub;
-        document.getElementById('kpiJobs').textContent = msg;
-        document.getElementById('kpiJobsSub').textContent = sub;
-        document.getElementById('kpiGrowth').textContent = msg;
-        document.getElementById('kpiGrowthSub').textContent = sub;
+        // Dynamic privacy-safe profile KPIs instead of repeating "Aggregate only"
+        kpiCards.forEach(c => c.classList.add('is-profile'));
+        const n = filtered.length;
+        const pctOf = (cnt) => n ? `${Math.round(cnt / n * 100)}%` : '—';
+
+        if (n === 0) {
+          lbl2.textContent = 'Startups';
+          lbl2.setAttribute('data-tip', 'Share of matching firms flagged as startups');
+          lbl3.textContent = 'Exporters';
+          lbl3.setAttribute('data-tip', 'Share of matching firms that export internationally');
+          lbl4.textContent = 'Median Founded';
+          lbl4.setAttribute('data-tip', 'Median founding year of matching companies');
+          document.getElementById('kpiTurnover').textContent = '—';
+          document.getElementById('kpiTurnoverSub').textContent = 'No matching firms';
+          document.getElementById('kpiJobs').textContent = '—';
+          document.getElementById('kpiJobsSub').textContent = 'No matching firms';
+          document.getElementById('kpiGrowth').textContent = '—';
+          document.getElementById('kpiGrowthSub').textContent = 'No matching firms';
+        } else {
+          const stN = filtered.filter(d => d.st).length;
+          const exN = filtered.filter(d => d.ex).length;
+          const foN = filtered.filter(d => d.fo).length;
+          const outN = filtered.filter(d => d.out).length;
+          const p19NewN = filtered.filter(d => d.p19 === 0).length;
+
+          // Card 2: Startups unless already filtered to Startups, else New since 2019
+          if (!state.flags.st) {
+            lbl2.textContent = 'Startups';
+            lbl2.setAttribute('data-tip', 'Share of matching firms flagged as startups in the ACCIÓ 2023 study');
+            document.getElementById('kpiTurnover').textContent = pctOf(stN);
+            document.getElementById('kpiTurnoverSub').textContent = `${fmtInt(stN)} of ${fmtInt(n)} · ${pctOf(p19NewN)} new since 2019`;
+          } else {
+            lbl2.textContent = 'New since 2019';
+            lbl2.setAttribute('data-tip', 'Share of matching firms newly added in ACCIÓ 2023 (not in the 2019 list)');
+            document.getElementById('kpiTurnover').textContent = pctOf(p19NewN);
+            document.getElementById('kpiTurnoverSub').textContent = `${fmtInt(p19NewN)} of ${fmtInt(n)} matching firms`;
+          }
+
+          // Card 3: Exporters unless already filtered to Exporters, else Foreign-owned
+          if (!state.flags.ex) {
+            lbl3.textContent = 'Exporters';
+            lbl3.setAttribute('data-tip', 'Share of matching firms exporting products or services internationally');
+            document.getElementById('kpiJobs').textContent = pctOf(exN);
+            document.getElementById('kpiJobsSub').textContent = `${fmtInt(exN)} of ${fmtInt(n)} · ${pctOf(foN)} foreign-owned`;
+          } else {
+            lbl3.textContent = 'Foreign-owned';
+            lbl3.setAttribute('data-tip', 'Share of matching firms owned by a foreign parent company');
+            document.getElementById('kpiJobs').textContent = pctOf(foN);
+            document.getElementById('kpiJobsSub').textContent = `${fmtInt(foN)} of ${fmtInt(n)} · ${pctOf(outN)} HQ outside CAT`;
+          }
+
+          // Card 4: Median Founded (fallback to Top Hub if founding years missing)
+          const yrs = filtered.map(d => d.y).filter(y => y != null).sort((a, b) => a - b);
+          if (yrs.length) {
+            const mid = Math.floor(yrs.length / 2);
+            const medYr = yrs.length % 2 ? yrs[mid] : Math.round((yrs[mid - 1] + yrs[mid]) / 2);
+            const le17N = yrs.filter(y => y <= 2017).length;
+            lbl4.textContent = 'Median Founded';
+            lbl4.setAttribute('data-tip', 'Median founding year across matching companies with a recorded founding date');
+            document.getElementById('kpiGrowth').textContent = String(medYr);
+            document.getElementById('kpiGrowthSub').textContent = `${Math.round(le17N / yrs.length * 100)}% founded ≤ 2017 (${fmtInt(yrs.length)} dated)`;
+          } else {
+            const muniCounts = {};
+            for (const d of filtered) if (d.m) muniCounts[d.m] = (muniCounts[d.m] || 0) + 1;
+            const topM = Object.entries(muniCounts).sort((a, b) => b[1] - a[1])[0];
+            lbl4.textContent = 'Top Municipality';
+            lbl4.setAttribute('data-tip', 'Municipality with the largest number of matching companies');
+            document.getElementById('kpiGrowth').textContent = topM ? topM[0] : 'n/a';
+            document.getElementById('kpiGrowthSub').textContent = topM ? `${fmtInt(topM[1])} firms (${pctOf(topM[1])})` : 'No location recorded';
+          }
+        }
+
+        modeNote.classList.add('visible');
+        modeNote.textContent = (agg && agg.suppressed)
+          ? `ℹ Showing profile stats — financial aggregates (Turnover, Jobs, Growth) are hidden for groups with fewer than ${MIN_GROUP} firms (privacy threshold).`
+          : 'ℹ Showing profile stats for this custom filter view — clear Search or extra stacked filters to display pre-aggregated Turnover, Jobs & Growth.';
       }
 
       const chips = [];
@@ -1576,6 +1843,18 @@
       if (!next) hideTooltip();
     });
     document.addEventListener('scroll', hideTooltip, true);
+
+    // Keep map tiles & chart label truncation crisp across resizes/orientation changes
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        map.invalidateSize();
+        for (const ch of [territoryChart, scaleChart, segmentChart, growthChart]) {
+          if (ch) { ch.resize(); ch.update('none'); }
+        }
+      }, 150);
+    });
 
     // Initial render (keeps default zoomed-in BCN Metro focus view)
     setViewport('focus');
