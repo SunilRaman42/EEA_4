@@ -319,7 +319,7 @@ def _clean_web(w) -> str:
     return t
 
 
-def _load_geo(args) -> tuple[dict, dict]:
+def _load_geo(args) -> tuple[dict, dict, dict]:
     geo_path = Path(__file__).resolve().parent / "catalonia_geo.json"
     geo_data = json.loads(geo_path.read_text(encoding="utf-8")) if geo_path.exists() else {}
     comarques = geo_data.get("comarques", {"type": "FeatureCollection", "features": []})
@@ -331,7 +331,24 @@ def _load_geo(args) -> tuple[dict, dict]:
             if "name" not in props and key_name in props:
                 props["name"] = props[key_name]
         comarques = custom
-    return comarques, geo_data.get("municipalities", {})
+    return comarques, geo_data.get("municipalities", {}), geo_data.get("postal_codes", {})
+
+
+def _load_url_status() -> dict[str, dict]:
+    p = Path(__file__).resolve().parent / "url_status.json"
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8")).get("urls", {})
+    except Exception:
+        return {}
+
+
+def _norm_cp(v) -> str:
+    if pd.isna(v):
+        return ""
+    s = re.sub(r"\.0$", "", str(v).strip())
+    return s.zfill(5) if re.match(r"^\d{4,5}$", s) else ""
 
 
 def _agg_stats(sub: pd.DataFrame, basis_suffix: str) -> dict:
@@ -382,7 +399,8 @@ def _build_aggregates(df: pd.DataFrame, min_group: int) -> dict:
 
 
 def _build_explorer_payload(df: pd.DataFrame, args) -> dict:
-    comarques_gj, mun_centroids = _load_geo(args)
+    comarques_gj, mun_centroids, cp_centroids = _load_geo(args)
+    url_status = _load_url_status()
     work = df.copy()
     emp_col = "emp22_t" if "emp22_t" in work else "emp22"
     work["_scale"] = work[emp_col].map(_scale_tier) if emp_col in work else "Micro (1-9)"
@@ -406,8 +424,21 @@ def _build_explorer_payload(df: pd.DataFrame, args) -> dict:
         segment_labels[seg] = short_seg
 
         muni = _s(row, "municipi")
-        m_info = mun_centroids.get(_norm_muni(muni)) if muni else None
-        lat, lon = m_info["latlon"] if m_info else (None, None)
+        cp_code = _norm_cp(row.get("cp"))
+        cp_ll = cp_centroids.get(cp_code) if cp_code else None
+        if cp_ll:
+            lat, lon = cp_ll
+            loc_prec = "district"
+        else:
+            m_info = mun_centroids.get(_norm_muni(muni)) if muni else None
+            lat, lon = m_info["latlon"] if m_info else (None, None)
+            loc_prec = "muni" if lat is not None else ""
+
+        web_url = _clean_web(row.get("web"))
+        u_info = url_status.get(web_url, {}) if web_url else {}
+        u_stat = u_info.get("status", "")
+        ws = u_stat if u_stat in ("broken", "verify") else ""
+        wr = u_info.get("reason", "") if ws else ""
 
         brand = _s(row, "brand")
         legal = _s(row, "name")
@@ -420,7 +451,9 @@ def _build_explorer_payload(df: pd.DataFrame, args) -> dict:
             "id": idx + 1,
             "n": brand or legal or f"Company {idx + 1}",
             "l": legal,
-            "w": _clean_web(row.get("web")),
+            "w": web_url,
+            "ws": ws,
+            "wr": wr,
             "m": muni,
             "c": _s(row, "comarca"),
             "p": _s(row, "provincia"),
@@ -440,6 +473,7 @@ def _build_explorer_payload(df: pd.DataFrame, args) -> dict:
             "nd": 1 if ("last_year" in work and pd.isna(row.get("last_year"))) else 0,
             "lat": lat,
             "lon": lon,
+            "lp": loc_prec,
         })
 
     return {

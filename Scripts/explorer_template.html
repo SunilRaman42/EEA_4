@@ -93,6 +93,10 @@
     #map { height: 500px; width: 100%; border-radius: 10px; border: 1px solid var(--line); background: #f1f5f9; z-index: 1; }
     .leaflet-tile-pane { filter: saturate(0.75) brightness(1.03); }
     .leaflet-interactive { outline: none !important; }
+    .spotlight-pin-wrap { background: transparent; border: 0; }
+    .spotlight-pin { position: relative; width: 22px; height: 22px; border-radius: 9999px; border: 3px solid #ffffff; box-shadow: 0 0 0 2.5px #D55E00, 0 4px 12px rgba(15, 23, 42, 0.35); }
+    .spotlight-pin::after { content: ''; position: absolute; inset: -7px; border-radius: 9999px; border: 2.5px solid #D55E00; animation: spotlightPulse 1.6s ease-out infinite; pointer-events: none; }
+    @keyframes spotlightPulse { 0% { transform: scale(0.75); opacity: 0.95; } 100% { transform: scale(1.7); opacity: 0; } }
     .legend-bar { margin-top: 10px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: #334155; }
     .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
     .legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
@@ -157,6 +161,12 @@
     .drawer-hero .legal-sub { margin: 3px 0 10px; font-size: 11.5px; opacity: 0.88; }
     .drawer-hero .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; }
     .hero-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(255,255,255,0.2); color: #fff; border: 1px solid rgba(255,255,255,0.35); backdrop-filter: blur(4px); }
+    .has-tip { text-decoration: underline dotted #94a3b8; text-underline-offset: 2px; }
+    .url-warn { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; vertical-align: middle; }
+    .url-warn.broken { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+    .seg-toggle button:disabled { pointer-events: none; }
+    .app-tooltip { position: fixed; z-index: 9999; pointer-events: none; max-width: 280px; padding: 7px 10px; border-radius: 8px; background: rgba(15, 23, 42, 0.96); color: #f8fafc; font-size: 11.5px; font-weight: 500; line-height: 1.4; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28); opacity: 0; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease; visibility: hidden; }
+    .app-tooltip.visible { opacity: 1; transform: translateY(0); visibility: visible; }
     .drawer-content { padding: 0 18px; display: flex; flex-direction: column; gap: 12px; }
     .drawer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .btn-primary { background: var(--brand); color: #fff; border: 1px solid var(--brand); border-radius: 8px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
@@ -207,9 +217,9 @@
         <select id="segmentSelect" class="select-input">
           <option value="">All Segments</option>
         </select>
-        <div class="seg-toggle" title="Turnover &amp; Jobs basis">
-          <button id="btnBasisAdj" class="active">Adjusted</button>
-          <button id="btnBasisTot">Total</button>
+        <div class="seg-toggle" data-tip="Switch financial aggregates between Catalonia EdTech-adjusted and company-wide totals">
+          <button id="btnBasisAdj" class="active" data-tip="Adjusted for Catalonia &amp; EdTech activity share (% Edutech × Catalonia intensity)">Adjusted</button>
+          <button id="btnBasisTot" data-tip="Company-wide total turnover and headcount (unadjusted)">Total</button>
         </div>
       </div>
     </div>
@@ -220,13 +230,13 @@
     <div class="quick-bar">
       <div class="chip-group">
         <span class="control-label" style="margin-right:4px;">Profile:</span>
-        <button class="chip-btn" data-flag="st">Startups</button>
-        <button class="chip-btn" data-flag="ex">Exporters</button>
-        <button class="chip-btn" data-flag="fo">Foreign-owned</button>
-        <button class="chip-btn" data-flag="out">HQ outside Catalonia</button>
-        <button class="chip-btn" data-flag="p19_new">New since 2019</button>
+        <button class="chip-btn" data-flag="st" data-tip="Flagged as a startup in the ACCIÓ 2023 EdTech study">Startups</button>
+        <button class="chip-btn" data-flag="ex" data-tip="Companies that export products or services internationally">Exporters</button>
+        <button class="chip-btn" data-flag="fo" data-tip="Subsidiaries of a foreign parent company">Foreign-owned</button>
+        <button class="chip-btn" data-flag="out" data-tip="Headquartered outside Catalonia with local activity/presence in Catalonia">HQ outside Catalonia</button>
+        <button class="chip-btn" data-flag="p19_new" data-tip="Not in ACCIÓ's 2019 EdTech list — newly mapped in 2023 (includes older firms added to the sector list)">New since 2019</button>
       </div>
-      <label class="toggle-check" title="Excludes 496 records with 'n.d.' latest year (backfilled with 60k EUR / 3 employees in source)">
+      <label class="toggle-check" data-tip="Excludes 496 records with 'n.d.' latest year (backfilled with 60k EUR / 3 employees in source)">
         <input type="checkbox" id="chkExcludeNd">
         Exclude 'n.d.' imputed records
       </label>
@@ -241,22 +251,22 @@
     <!-- KPI Strip -->
     <section class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-label">Companies</div>
+        <div class="kpi-label"><span class="has-tip" data-tip="Count of companies matching all active filters">Companies</span></div>
         <div class="kpi-val" id="kpiCompanies">—</div>
         <div class="kpi-sub" id="kpiCompaniesSub">—</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Turnover 2022 (Agg.)</div>
+        <div class="kpi-label"><span class="has-tip" data-tip="Pre-aggregated 2022 turnover (shown only for single-dimension slices with ≥ __MIN_GROUP__ firms to prevent individual revenue inference)">Turnover 2022 (Agg.)</span></div>
         <div class="kpi-val" id="kpiTurnover">—</div>
         <div class="kpi-sub" id="kpiTurnoverSub">—</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Jobs 2022 (Agg.)</div>
+        <div class="kpi-label"><span class="has-tip" data-tip="Pre-aggregated 2022 headcount (shown only for single-dimension slices with ≥ __MIN_GROUP__ firms to protect company privacy)">Jobs 2022 (Agg.)</span></div>
         <div class="kpi-val" id="kpiJobs">—</div>
         <div class="kpi-sub" id="kpiJobsSub">—</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">2017 → 2022 Growth*</div>
+        <div class="kpi-label"><span class="has-tip" data-tip="Like-for-like 2017→2022 growth across firms founded ≤ 2017 with positive 2017 &amp; 2022 data">2017 → 2022 Growth*</span></div>
         <div class="kpi-val" id="kpiGrowth">—</div>
         <div class="kpi-sub" id="kpiGrowthSub">Founded ≤ 2017</div>
       </div>
@@ -293,10 +303,10 @@
           <button id="btnClearComarca" class="btn-sm">Clear Comarca ×</button>
         </div>
         <div class="intel-grid">
-          <div class="intel-tile"><h4>Top Municipalities</h4><div id="intelMunis"></div></div>
-          <div class="intel-tile"><h4>Top Segments</h4><div id="intelSegs"></div></div>
-          <div class="intel-tile"><h4>Scale &amp; Startups</h4><div id="intelScale"></div></div>
-          <div class="intel-tile"><h4>International &amp; 2019 Panel</h4><div id="intelIntl"></div></div>
+          <div class="intel-tile"><h4 class="has-tip" data-tip="Top municipalities in this comarca matching current filters">Top Municipalities</h4><div id="intelMunis"></div></div>
+          <div class="intel-tile"><h4 class="has-tip" data-tip="Top EdTech segments in this comarca">Top Segments</h4><div id="intelSegs"></div></div>
+          <div class="intel-tile"><h4 class="has-tip" data-tip="Share of startups, micro (1–9), and small (10–49) companies">Scale &amp; Startups</h4><div id="intelScale"></div></div>
+          <div class="intel-tile"><h4 class="has-tip" data-tip="Exporters, foreign subsidiaries, and firms newly added since the 2019 EdTech list">International &amp; 2019 Panel</h4><div id="intelIntl"></div></div>
         </div>
       </div>
 
@@ -366,12 +376,12 @@
           <div class="card-head" style="margin-bottom:8px;">
             <div>
               <h2>Market Segments</h2>
-              <p>Click a segment to highlight &amp; filter map/directory</p>
+              <p>All active firms in 2022 · click a bar to highlight &amp; filter</p>
             </div>
-            <div class="seg-toggle">
-              <button id="btnSegCount" class="active">Companies</button>
-              <button id="btnSegRev">Turnover M€</button>
-              <button id="btnSegEmp">Jobs</button>
+            <div id="segMetricToggle" class="seg-toggle">
+              <button id="btnSegCount" class="active" data-tip="Number of companies per segment (works with all filter combinations)">Companies</button>
+              <button id="btnSegRev" data-tip="2022 aggregated turnover across all firms in each segment">Turnover M€</button>
+              <button id="btnSegEmp" data-tip="2022 aggregated jobs across all firms in each segment">Jobs</button>
             </div>
           </div>
           <div class="chart-box"><canvas id="segmentChart"></canvas></div>
@@ -379,12 +389,12 @@
         <div>
           <div class="card-head" style="margin-bottom:8px;">
             <div>
-              <h2>2017 → 2022 Like-for-Like*</h2>
-              <p>Companies founded ≤ 2017 (aggregated by segment)</p>
+              <h2 class="has-tip" data-tip="Includes only firms founded ≤ 2017 with positive 2017 &amp; 2022 metrics (smaller base than all 2022 firms on the left)">2017 → 2022 Like-for-Like*</h2>
+              <p>Subset founded ≤ 2017 with 2017 &amp; 2022 data</p>
             </div>
             <div class="seg-toggle">
-              <button id="btnGrowRev" class="active">Turnover M€</button>
-              <button id="btnGrowEmp">Jobs</button>
+              <button id="btnGrowRev" class="active" data-tip="Compare 2017 vs. 2022 turnover for firms founded ≤ 2017">Turnover M€</button>
+              <button id="btnGrowEmp" data-tip="Compare 2017 vs. 2022 headcount for firms founded ≤ 2017">Jobs</button>
             </div>
           </div>
           <div class="chart-box"><canvas id="growthChart"></canvas></div>
@@ -425,8 +435,10 @@
   </main>
 
   <footer class="site-footer">
-    * Like-for-like growth uses companies founded ≤ 2017 with positive 2017 &amp; 2022 metrics. Individual revenue, exact headcount, NIF/BVD, and postal codes are excluded; Turnover &amp; Jobs are aggregated with minimum group size ≥ __MIN_GROUP__.
+    * Like-for-like growth uses companies founded ≤ 2017 with positive 2017 &amp; 2022 metrics. Individual revenue, exact headcount, NIF/BVD, and postal codes are excluded from display (postal codes used only for district-level map placement); Turnover &amp; Jobs are aggregated with minimum group size ≥ __MIN_GROUP__.
   </footer>
+
+  <div id="appTooltip" class="app-tooltip" role="tooltip"></div>
 
   <!-- Slide-Over Profile Drawer -->
   <div id="drawer" class="drawer-wrap" role="dialog" aria-modal="true">
@@ -434,7 +446,7 @@
     <div class="drawer-panel">
       <div class="drawer-head">
         <span style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);">Company Intelligence Card</span>
-        <button id="btnCloseDrawer" class="btn-sm" title="Close (Esc)">✕ Close</button>
+        <button id="btnCloseDrawer" class="btn-sm" data-tip="Close (Esc)">✕ Close</button>
       </div>
       <div id="drawerBody" class="drawer-body"></div>
     </div>
@@ -594,6 +606,86 @@
     });
 
     let choroLayer = null;
+    map.createPane('spotlightPane');
+    map.getPane('spotlightPane').style.zIndex = 650;
+    const spotlightLayer = L.layerGroup().addTo(map);
+    let spotlightCompanyId = null;
+
+    function clearSpotlight() {
+      spotlightLayer.clearLayers();
+      spotlightCompanyId = null;
+    }
+    window.__clearSpotlight = clearSpotlight;
+
+    function webStatusBadge(d) {
+      if (!d.w || !d.ws) return '';
+      const isBroken = d.ws === 'broken';
+      const label = isBroken ? '⚠ Unreachable' : '⚠ Verify link';
+      const tip = `Website check flagged (${d.wr || d.ws}) — needs manual verification`;
+      return ` <span class="url-warn ${isBroken ? 'broken' : ''}" data-tip="${esc(tip)}">${label}</span>`;
+    }
+
+    function buildPinPopupHtml(d, opts = {}) {
+      const webLink = d.w ? `<a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;">Website ↗</a>${webStatusBadge(d)} &bull; ` : '';
+      const clearLink = opts.showClear ? ` &bull; <button onclick="window.__clearSpotlight()" style="border:0;background:none;color:#64748b;font-weight:600;font-size:11px;cursor:pointer;padding:0;">Clear pin</button>` : '';
+      const noteHtml = opts.note ? `<div style="font-size:10.5px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:4px 7px;margin-bottom:7px;">${esc(opts.note)}</div>` : '';
+      return `
+        <div style="min-width:200px;">
+          <div style="font-weight:700;font-size:13px;color:#0f172a;">${esc(d.n)}</div>
+          <div style="font-size:11px;color:#64748b;margin:2px 0 6px;">${esc(d.m)}, ${esc(d.c)}</div>
+          <div style="font-size:11px;margin-bottom:6px;">
+            <span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#f1f5f9;font-weight:600;">${esc(d.sz)}</span>
+            ${d.st ? '<span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#eff6ff;color:#0072B2;font-weight:600;margin-left:4px;">Startup</span>' : ''}
+          </div>
+          <div style="font-size:11px;color:#334155;margin-bottom:7px;">${esc(d.sc)}</div>
+          ${noteHtml}
+          <div>${webLink}<button onclick="window.__openDrawer(${d.id})" style="border:0;background:none;color:#0072B2;font-weight:700;font-size:11px;cursor:pointer;padding:0;">View Profile →</button>${clearLink}</div>
+        </div>
+      `;
+    }
+
+    function locateCompanyOnMap(d) {
+      if (d.lat == null || d.lon == null) return;
+      if (state.mapMode !== 'pin') {
+        state.mapMode = 'pin';
+        document.getElementById('btnPinMode').classList.add('active');
+        document.getElementById('btnChoroMode').classList.remove('active');
+        renderAll();
+      }
+      clearSpotlight();
+      spotlightCompanyId = d.id;
+
+      const sameLocCount = getFiltered().filter(x => x.lat === d.lat && x.lon === d.lon).length;
+      const muniLabel = d.m || 'municipality';
+      const isDistrict = d.lp === 'district';
+      const approxNote = isDistrict
+        ? (sameLocCount > 1
+            ? `Approx. postal district (${fmtInt(sameLocCount)} firms in this district of ${muniLabel})`
+            : `Approx. postal district (${muniLabel})`)
+        : (sameLocCount > 1
+            ? `Approx. municipality centroid (${fmtInt(sameLocCount)} firms in ${muniLabel})`
+            : `Approx. municipality centroid (${muniLabel})`);
+
+      const color = SCALE_COLORS[d.sz] || '#0072B2';
+      const pinIcon = L.divIcon({
+        className: 'spotlight-pin-wrap',
+        html: `<div class="spotlight-pin" style="background:${color};"></div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
+        popupAnchor: [0, -14]
+      });
+      const spotlightMarker = L.marker([d.lat, d.lon], {
+        pane: 'spotlightPane',
+        icon: pinIcon,
+        zIndexOffset: 1000
+      });
+      spotlightMarker.bindPopup(buildPinPopupHtml(d, { note: approxNote, showClear: true }), { maxWidth: 260 });
+      spotlightLayer.addLayer(spotlightMarker);
+
+      map.setView([d.lat, d.lon], 13, { animate: false });
+      spotlightMarker.openPopup();
+      document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
 
     function getChoroColor(n) {
       if (!n) return '#f1f5f9';
@@ -632,24 +724,16 @@
             fillOpacity: 0.92,
             companyScale: d.sz
           });
-          const webLink = d.w ? `<a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;">Website ↗</a> &bull; ` : '';
-          marker.bindPopup(`
-            <div style="min-width:190px;">
-              <div style="font-weight:700;font-size:13px;color:#0f172a;">${esc(d.n)}</div>
-              <div style="font-size:11px;color:#64748b;margin:2px 0 6px;">${esc(d.m)}, ${esc(d.c)}</div>
-              <div style="font-size:11px;margin-bottom:6px;">
-                <span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#f1f5f9;font-weight:600;">${esc(d.sz)}</span>
-                ${d.st ? '<span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#eff6ff;color:#0072B2;font-weight:600;margin-left:4px;">Startup</span>' : ''}
-              </div>
-              <div style="font-size:11px;color:#334155;margin-bottom:8px;">${esc(d.sc)}</div>
-              <div>${webLink}<button onclick="window.__openDrawer(${d.id})" style="border:0;background:none;color:#0072B2;font-weight:700;font-size:11px;cursor:pointer;padding:0;">View Profile →</button></div>
-            </div>
-          `);
+          marker.bindPopup(buildPinPopupHtml(d));
           markers.push(marker);
         }
         clusterGroup.addLayers(markers);
         map.addLayer(clusterGroup);
+        if (spotlightCompanyId != null && !filtered.some(x => x.id === spotlightCompanyId)) {
+          clearSpotlight();
+        }
       } else {
+        clearSpotlight();
         document.getElementById('pinLegend').classList.add('hidden');
         document.getElementById('choroLegend').classList.remove('hidden');
         const cubeCom = aggregates[state.basis][state.excludeNd ? 'no_nd' : 'all'].comarca;
@@ -898,8 +982,16 @@
         const ndKey = state.excludeNd ? 'no_nd' : 'all';
         const cubeSeg = aggregates[state.basis][ndKey].segment;
         const canAggSeg = !state.comarca && !state.provincia && !state.scale && !state.origin && !state.search && !Object.values(state.flags).some(Boolean);
-        document.getElementById('btnSegRev').disabled = !canAggSeg;
-        document.getElementById('btnSegEmp').disabled = !canAggSeg;
+        const btnSegRev = document.getElementById('btnSegRev');
+        const btnSegEmp = document.getElementById('btnSegEmp');
+        const segToggleWrap = document.getElementById('segMetricToggle');
+        btnSegRev.disabled = !canAggSeg;
+        btnSegEmp.disabled = !canAggSeg;
+        if (canAggSeg) {
+          segToggleWrap.removeAttribute('data-tip');
+        } else {
+          segToggleWrap.setAttribute('data-tip', 'Turnover & Jobs by segment require clearing Comarca, Scale, Origin, Search & Profile filters');
+        }
         if (!canAggSeg && state.segMetric !== 'count') state.segMetric = 'count';
         document.getElementById('btnSegCount').classList.toggle('active', state.segMetric === 'count');
         document.getElementById('btnSegRev').classList.toggle('active', state.segMetric === 'rev');
@@ -969,8 +1061,8 @@
             data: {
               labels: growthCurrentRows.map(r => r.shortLbl),
               datasets: [
-                { label: '2017', data: growthCurrentRows.map(r => r.v17), backgroundColor: g17Colors, borderRadius: 4 },
-                { label: '2022', data: growthCurrentRows.map(r => r.v22), backgroundColor: g22Colors, borderRadius: 4 }
+                { label: '2022', data: growthCurrentRows.map(r => r.v22), backgroundColor: g22Colors, borderRadius: 4 },
+                { label: '2017', data: growthCurrentRows.map(r => r.v17), backgroundColor: g17Colors, borderRadius: 4 }
               ]
             },
             options: {
@@ -993,10 +1085,10 @@
           });
         } else {
           growthChart.data.labels = growthCurrentRows.map(r => r.shortLbl);
-          growthChart.data.datasets[0].data = growthCurrentRows.map(r => r.v17);
-          growthChart.data.datasets[0].backgroundColor = g17Colors;
-          growthChart.data.datasets[1].data = growthCurrentRows.map(r => r.v22);
-          growthChart.data.datasets[1].backgroundColor = g22Colors;
+          growthChart.data.datasets[0].data = growthCurrentRows.map(r => r.v22);
+          growthChart.data.datasets[0].backgroundColor = g22Colors;
+          growthChart.data.datasets[1].data = growthCurrentRows.map(r => r.v17);
+          growthChart.data.datasets[1].backgroundColor = g17Colors;
           growthChart.update();
         }
       }
@@ -1082,7 +1174,7 @@
         <tr data-id="${d.id}">
           <td>
             <div style="font-weight:700;color:var(--ink);">${esc(d.n)}</div>
-            <div style="font-size:11px;color:var(--muted);">${esc(d.l)}${d.w ? ` · <a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Web ↗</a>` : ''}</div>
+            <div style="font-size:11px;color:var(--muted);">${esc(d.l)}${d.w ? ` · <a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Web ↗</a>${webStatusBadge(d)}` : ''}</div>
           </td>
           <td>
             <div style="font-weight:600;">${esc(d.m)}</div>
@@ -1158,18 +1250,20 @@
       const segFoPct = Math.round(segPeers.filter(c => c.fo).length / (segPeers.length || 1) * 100);
       const segP19Pct = Math.round(segPeers.filter(c => c.p19 === 1).length / (segPeers.length || 1) * 100);
 
-      const badges = [`<span class="hero-badge">${esc(d.sz)}</span>`];
-      if (d.st) badges.push('<span class="hero-badge">🚀 Startup</span>');
-      if (d.ex) badges.push('<span class="hero-badge">🌍 Exporter</span>');
-      if (d.rx) badges.push('<span class="hero-badge">Regular Exporter</span>');
-      if (d.fo) badges.push('<span class="hero-badge">Foreign-owned</span>');
-      if (d.out) badges.push(`<span class="hero-badge">HQ: ${esc(d.reg)}</span>`);
-      badges.push(d.p19 ? '<span class="hero-badge">2019 Panel</span>' : '<span class="hero-badge">✨ New since 2019</span>');
+      const badges = [`<span class="hero-badge" data-tip="Company size tier by 2022 total headcount">${esc(d.sz)}</span>`];
+      if (d.st) badges.push('<span class="hero-badge" data-tip="Flagged as a startup in the ACCIÓ 2023 EdTech study">🚀 Startup</span>');
+      if (d.ex) badges.push('<span class="hero-badge" data-tip="Exports products or services internationally">🌍 Exporter</span>');
+      if (d.rx) badges.push('<span class="hero-badge" data-tip="Exports consistently across multiple years (Exportadora regular)">Regular Exporter</span>');
+      if (d.fo) badges.push('<span class="hero-badge" data-tip="Subsidiary of a foreign parent company">Foreign-owned</span>');
+      if (d.out) badges.push(`<span class="hero-badge" data-tip="Headquartered outside Catalonia (${esc(meta.region_labels[d.reg] || d.reg || 'outside CAT')}) with local presence in Catalonia">HQ: ${esc(d.reg)}</span>`);
+      badges.push(d.p19
+        ? '<span class="hero-badge" data-tip="Included in ACCIÓ\'s 2019 EdTech sector list (continuing firm)">2019 Panel</span>'
+        : '<span class="hero-badge" data-tip="Not in ACCIÓ\'s 2019 EdTech list — newly added in 2023 (includes older firms newly mapped to EdTech)">✨ New since 2019</span>');
 
-      const benchRow = (label, pct, hasTrait) => `
+      const benchRow = (label, pct, hasTrait, tip) => `
         <div class="mini-bar-row">
           <div class="mini-bar-lbl">
-            <span>${label} ${hasTrait ? '<b style="color:var(--accent);">· Yes</b>' : '<span style="color:var(--muted);">· No</span>'}</span>
+            <span class="has-tip" data-tip="${esc(tip)}">${label} ${hasTrait ? '<b style="color:var(--accent);">· Yes</b>' : '<span style="color:var(--muted);">· No</span>'}</span>
             <span>${pct}% of segment</span>
           </div>
           <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${pct}%;background:${hasTrait ? HIGHLIGHT_COLOR : '#94a3b8'};"></div></div>
@@ -1178,40 +1272,40 @@
       document.getElementById('drawerBody').innerHTML = `
         <div class="drawer-hero" style="background:linear-gradient(135deg, ${scaleColor}, #0f172a);">
           <div class="hero-top">
-            <div class="hero-avatar">${esc(initials)}</div>
+            <div class="hero-avatar" data-tip="Brand / legal name monogram">${esc(initials)}</div>
             <div style="min-width:0;">
               <h3>${esc(d.n)}</h3>
-              <div class="legal-sub">${esc(d.l)}</div>
+              <div class="legal-sub" data-tip="Registered legal name (Raó social)">${esc(d.l)}</div>
             </div>
           </div>
           <div class="hero-badges">${badges.join('')}</div>
         </div>
         <div class="drawer-content">
           <div class="drawer-actions">
-            ${d.w ? `<a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" class="btn-primary">Visit Website ↗</a>` : ''}
-            ${d.lat != null ? `<button id="btnZoomPin" class="btn-ghost">📍 Locate on Map</button>` : ''}
-            <button id="btnFilterSeg" class="btn-ghost">Filter Segment</button>
-            ${d.c ? `<button id="btnFilterCom" class="btn-ghost">Filter Comarca</button>` : ''}
+            ${d.w ? `<a href="${esc(d.w)}" target="_blank" rel="noopener noreferrer" class="btn-primary">Visit Website ↗</a>${webStatusBadge(d)}` : ''}
+            ${d.lat != null ? `<button id="btnZoomPin" class="btn-ghost" data-tip="Highlight this company's approximate location on the map">📍 Locate on Map</button>` : ''}
+            <button id="btnFilterSeg" class="btn-ghost" data-tip="Filter the entire dashboard to this market segment">Filter Segment</button>
+            ${d.c ? `<button id="btnFilterCom" class="btn-ghost" data-tip="Filter the entire dashboard to this comarca">Filter Comarca</button>` : ''}
           </div>
 
           <div class="drawer-kpis">
             <div class="d-kpi">
-              <span>Age (${REF_YEAR})</span>
+              <span class="has-tip" data-tip="Years from founding year to ${REF_YEAR} reference year, plus age percentile among segment peers">Age (${REF_YEAR})</span>
               <b>${age !== null ? `${age} yrs` : 'n/a'}</b>
-              <small title="${esc(ageSub)}">${esc(ageSub)}</small>
+              <small data-tip="${esc(ageSub)}">${esc(ageSub)}</small>
             </div>
             <div class="d-kpi">
-              <span>Scale Tier</span>
+              <span class="has-tip" data-tip="2022 employee band: Micro (1-9), Small (10-49), Medium (50-249), Large (250+)">Scale Tier</span>
               <b>${esc(d.sz.split(' ')[0])}</b>
               <small>${sameScaleShare}% of segment share this tier</small>
             </div>
             <div class="d-kpi">
-              <span>Segment Ecosystem</span>
+              <span class="has-tip" data-tip="Total Catalonia EdTech companies in this same market segment">Segment Ecosystem</span>
               <b>${fmtInt(segPeers.length)} peers</b>
               <small>${sectorShare}% of Catalonia EdTech</small>
             </div>
             <div class="d-kpi">
-              <span>Local Hub · ${esc(d.m || 'n/a')}</span>
+              <span class="has-tip" data-tip="Total EdTech companies mapped to this municipality and share in the same segment">Local Hub · ${esc(d.m || 'n/a')}</span>
               <b>${fmtInt(muniPeers.length)} firms</b>
               <small>${muniSegShare}% in same segment</small>
             </div>
@@ -1219,7 +1313,7 @@
 
           <div class="drawer-section">
             <div class="drawer-section-head">
-              <h4>Scale vs. Segment Peers (${fmtInt(segPeers.length)})</h4>
+              <h4 class="has-tip" data-tip="Headcount tier distribution across all companies in this segment">Scale vs. Segment Peers (${fmtInt(segPeers.length)})</h4>
               <span class="drawer-legend-note">● Highlighted = This firm</span>
             </div>
             <div class="drawer-chart-box"><canvas id="drawerScaleChart"></canvas></div>
@@ -1227,7 +1321,7 @@
 
           <div class="drawer-section">
             <div class="drawer-section-head">
-              <h4>Founding Wave vs. Segment Peers</h4>
+              <h4 class="has-tip" data-tip="Founding-year cohorts across peers in this segment (orange = this firm's cohort)">Founding Wave vs. Segment Peers</h4>
               <span class="drawer-legend-note">${companyCohortIdx >= 0 ? `Cohort: ${COHORTS[companyCohortIdx].label}` : 'Founding date n.d.'}</span>
             </div>
             <div class="drawer-chart-box"><canvas id="drawerCohortChart"></canvas></div>
@@ -1235,12 +1329,12 @@
 
           <div class="drawer-section">
             <div class="drawer-section-head">
-              <h4>Profile vs. Segment Benchmarks</h4>
+              <h4 class="has-tip" data-tip="How this firm compares against the average share of peers in its segment">Profile vs. Segment Benchmarks</h4>
             </div>
-            ${benchRow('Startups', segStPct, !!d.st)}
-            ${benchRow('Exporters', segExPct, !!d.ex)}
-            ${benchRow('Foreign-owned', segFoPct, !!d.fo)}
-            ${benchRow('Continuing from 2019', segP19Pct, d.p19 === 1)}
+            ${benchRow('Startups', segStPct, !!d.st, 'Flagged as a startup in the ACCIÓ 2023 EdTech study')}
+            ${benchRow('Exporters', segExPct, !!d.ex, 'Company exports products or services internationally')}
+            ${benchRow('Foreign-owned', segFoPct, !!d.fo, 'Subsidiary of a foreign parent company')}
+            ${benchRow('Continuing from 2019', segP19Pct, d.p19 === 1, 'Yes = present in ACCIÓ 2019 EdTech list; No = newly mapped in 2023 (not necessarily newly founded)')}
           </div>
 
           <div class="drawer-section">
@@ -1248,11 +1342,11 @@
               <h4>Classification &amp; Geography</h4>
             </div>
             <div class="drawer-meta-grid">
-              <div class="meta-tile full"><span>Market Segment</span><strong>${esc(d.s)}</strong></div>
-              <div class="meta-tile full"><span>Activity (CNAE)</span><strong>${esc(d.cn || 'n/a')}</strong></div>
-              <div class="meta-tile"><span>Municipality</span><strong>${esc(d.m || 'n/a')}</strong></div>
-              <div class="meta-tile"><span>Comarca · Province</span><strong>${esc(d.c || 'n/a')} · ${esc(d.p || 'n/a')}</strong></div>
-              <div class="meta-tile full"><span>Region of Origin</span><strong>${esc(meta.region_labels[d.reg] || d.reg || 'n/a')}</strong></div>
+              <div class="meta-tile full"><span class="has-tip" data-tip="ACCIÓ EdTech sector taxonomy segment (A–K)">Market Segment</span><strong>${esc(d.s)}</strong></div>
+              <div class="meta-tile full"><span class="has-tip" data-tip="Official Spanish/Catalan economic activity code (CNAE) description">Activity (CNAE)</span><strong>${esc(d.cn || 'n/a')}</strong></div>
+              <div class="meta-tile"><span class="has-tip" data-tip="Municipality (map pin uses postal district centroid when available, else municipality centroid)">Municipality</span><strong>${esc(d.m || 'n/a')}</strong></div>
+              <div class="meta-tile"><span class="has-tip" data-tip="Catalan comarca (county) and province">Comarca · Province</span><strong>${esc(d.c || 'n/a')} · ${esc(d.p || 'n/a')}</strong></div>
+              <div class="meta-tile full"><span class="has-tip" data-tip="Country or region where the company headquarters is registered">Region of Origin</span><strong>${esc(meta.region_labels[d.reg] || d.reg || 'n/a')}</strong></div>
             </div>
           </div>
         </div>
@@ -1317,14 +1411,7 @@
       if (zBtn) {
         zBtn.onclick = () => {
           closeDrawer();
-          if (state.mapMode !== 'pin') {
-            state.mapMode = 'pin';
-            document.getElementById('btnPinMode').classList.add('active');
-            document.getElementById('btnChoroMode').classList.remove('active');
-            renderAll();
-          }
-          map.setView([d.lat, d.lon], 13);
-          document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          locateCompanyOnMap(d);
         };
       }
       document.getElementById('btnFilterSeg').onclick = () => {
@@ -1379,6 +1466,7 @@
       document.getElementById('chkExcludeNd').checked = false;
       document.getElementById('searchInput').value = '';
       state.page = 1;
+      clearSpotlight();
       renderAll();
       setViewport('focus');
     };
@@ -1453,6 +1541,41 @@
     document.getElementById('btnCloseDrawer').onclick = closeDrawer;
     document.getElementById('drawerBg').onclick = closeDrawer;
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+
+    // Floating tooltip anchored cleanly above/below elements (never hidden behind cursor)
+    const tipEl = document.getElementById('appTooltip');
+    let activeTipTarget = null;
+    function showTooltip(el) {
+      const text = el.getAttribute('data-tip');
+      if (!text) return;
+      activeTipTarget = el;
+      tipEl.textContent = text;
+      tipEl.classList.add('visible');
+      const r = el.getBoundingClientRect();
+      const tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+      const gap = 8;
+      let top = r.top - th - gap;
+      if (top < 8) top = r.bottom + gap;
+      let left = r.left + (r.width - tw) / 2;
+      left = Math.max(8, Math.min(window.innerWidth - tw - 8, left));
+      tipEl.style.top = `${Math.round(top)}px`;
+      tipEl.style.left = `${Math.round(left)}px`;
+    }
+    function hideTooltip() {
+      activeTipTarget = null;
+      tipEl.classList.remove('visible');
+    }
+    document.addEventListener('mouseover', e => {
+      const el = e.target.closest('[data-tip]');
+      if (el) showTooltip(el);
+      else if (activeTipTarget) hideTooltip();
+    });
+    document.addEventListener('mouseout', e => {
+      if (!activeTipTarget) return;
+      const next = e.relatedTarget ? e.relatedTarget.closest('[data-tip]') : null;
+      if (!next) hideTooltip();
+    });
+    document.addEventListener('scroll', hideTooltip, true);
 
     // Initial render (keeps default zoomed-in BCN Metro focus view)
     setViewport('focus');
